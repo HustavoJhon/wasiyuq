@@ -43,6 +43,20 @@ export interface PublishedPet extends Pet {
   publisher: Publisher;
 }
 
+/** To name a pet next to something else (an adoption...), whatever its state: also archived or deleted. */
+export interface PetSummary {
+  id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  species: PetSpecies;
+  cover: PetImage | null;
+  /** Whether it still has a public page. */
+  published: boolean;
+  /** Name that may be shown to the public. */
+  publisher: string;
+}
+
 /** What anyone with the link may see of a pet whose publication is paused. */
 export interface ReservedPet {
   slug: string;
@@ -95,6 +109,8 @@ export interface PetRepository {
   searchCatalog(filters: CatalogFilters): Promise<{ pets: PublishedPet[]; total: number }>;
   /** Listed pets of each species that match every other filter. */
   countCatalogBySpecies(filters: Omit<CatalogFilters, "species">): Promise<Record<PetSpecies, number>>;
+  /** In any state. Unknown ids are left out. */
+  findSummaries(petIds: string[]): Promise<(PublishedPet & { published: boolean })[]>;
   /** By current slug, previous slug or id. */
   findPublished(reference: string): Promise<PublishedPet | null>;
   /** Photos follow the page they belong to: of a reserved pet, only the cover. */

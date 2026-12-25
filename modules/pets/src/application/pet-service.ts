@@ -14,6 +14,7 @@ import {
   type PetImageStorage,
   type PetRepository,
   type PublicPet,
+  type PetSummary,
   type PublishedPet,
   type ReservedPet,
 } from "./ports";
@@ -55,6 +56,26 @@ export class PetService {
     if (!pet) throw petNotFound();
     if (pet.status === "withheld") return { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.images[0] ?? null };
     return { ...withSafePublisher(pet), status: pet.status };
+  }
+
+  /** For other modules, which authorize their own readers. */
+  async summaries(petIds: string[]): Promise<Map<string, PetSummary>> {
+    const found = await this.repo.findSummaries(petIds);
+    return new Map(
+      found.map((pet) => [
+        pet.id,
+        {
+          id: pet.id,
+          organizationId: pet.organizationId,
+          name: pet.name,
+          slug: pet.slug,
+          species: pet.species,
+          cover: pet.images[0] ?? null,
+          published: pet.published,
+          publisher: withSafePublisher(pet).publisher.name,
+        },
+      ]),
+    );
   }
 
   /** The photo, if anyone may see it now. Its bytes are read apart, so a cached copy can be confirmed without them. */

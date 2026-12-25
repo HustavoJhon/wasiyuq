@@ -320,6 +320,19 @@ export class DrizzlePetRepository implements PetRepository {
     return counts;
   }
 
+  async findSummaries(petIds: string[]) {
+    if (petIds.length === 0) return [];
+    const [rows, images] = await Promise.all([
+      this.db
+        .select({ pet: petColumns, publisher: publisherColumns, published: sql<boolean>`${published}` })
+        .from(pets)
+        .innerJoin(organizations, eq(organizations.id, pets.organizationId))
+        .where(inArray(pets.id, petIds)),
+      this.imagesOf(petIds),
+    ]);
+    return rows.map((row) => ({ ...toPublished(row, images.get(row.pet.id)!), published: row.published }));
+  }
+
   async findPublished(reference: string) {
     // One hop from any slug to the pet, never from slug to slug: there are no chains or cycles to follow.
     const petId = isUuid(reference) ? reference : this.db.select({ id: petSlugs.petId }).from(petSlugs).where(eq(petSlugs.slug, reference));

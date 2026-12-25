@@ -2,7 +2,7 @@
 export { PetError, type PetErrorCode } from "./domain/errors";
 export type { Pet, PetImage, PetProfile } from "./domain/pet";
 export { assertTransition, canTransition, LISTED_STATUS, type AdoptionActivity, type TransitionTrigger } from "./domain/status";
-export type { PetAuthorizer, PetImageResizer, PetImageStorage, PetRepository, PublicPet, Publisher, PublishedPet, ReservedPet } from "./application/ports";
+export type { PetAuthorizer, PetImageResizer, PetImageStorage, PetRepository, PetSummary, PublicPet, Publisher, PublishedPet, ReservedPet } from "./application/ports";
 export { adoptionsUnavailable, type AdoptionProcesses } from "./application/ports";
 export { PetService, type PetInput } from "./application/pet-service";
 export { DrizzlePetRepository } from "./infrastructure/drizzle-pet-repository";
