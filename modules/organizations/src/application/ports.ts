@@ -1,4 +1,5 @@
 import type { MembershipSummary, OrganizationKind, OrganizationRole } from "@wasiyuq/validation";
+import type { Transaction } from "@wasiyuq/db";
 import type { InvitationState } from "../domain/invitation";
 
 export interface OrganizationRecord {
@@ -49,6 +50,14 @@ export type AcceptInvitationOutcome =
   | { ok: true; organizationId: string }
   | { ok: false; reason: "not_found" | "not_pending" | "inviter_lost_rights" };
 
+/**
+ * Implemented by modules/adoptions. Whoever opens an application locks the organization first, so none can appear
+ * between this answer and the archiving.
+ */
+export interface OrganizationProcesses {
+  existIn(organizationId: string, tx: Transaction): Promise<boolean>;
+}
+
 /** Persistence port for the organizations module. Every method is atomic. Archived organizations are invisible. */
 export interface OrganizationRepository {
   findOrganization(id: string): Promise<OrganizationRecord | null>;
@@ -59,8 +68,11 @@ export interface OrganizationRepository {
   /** Creates the organization and its owner membership. Throws `SlugTakenError` on a concurrent slug clash. */
   createWithOwner(input: { name: string; slug: string; kind: OrganizationKind; ownerUserId: string }): Promise<OrganizationRecord>;
   update(id: string, changes: OrganizationProfileChanges): Promise<OrganizationRecord>;
-  /** Archive, drop memberships, cancel pending invitations, clear contexts. Returns affected user ids. */
-  archive(id: string): Promise<string[]>;
+  /**
+   * Archive, drop memberships, cancel pending invitations, clear contexts. Returns affected user ids. `guard` is told,
+   * with the organization locked, whether adoptions are still open in it, and may throw.
+   */
+  archive(id: string, guard: (openAdoptions: boolean) => void): Promise<string[]>;
 
   getContext(userId: string): Promise<string | null>;
   setContext(userId: string, organizationId: string): Promise<void>;
