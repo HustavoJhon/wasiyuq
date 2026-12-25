@@ -30,7 +30,7 @@ Base: `/api/v1/organizations/:orgId/pets`
 | `PUT /:petId/status` | `pets:update` | `{ "status": "available" \| "withheld" }` | 200 `{ pet }` |
 | `DELETE /:petId` | `pets:delete` | — | 204 (borrado lógico) |
 | `POST /:petId/images` | `pets:update` | Bytes de la foto (JPEG, PNG o WebP; hasta 5 MB) | 201 `{ image }` |
-| `PUT /:petId/images/order` | `pets:update` | `{ "imageIds": [...] }` con todas las fotos; la primera es la portada | 200 `{ pet }` |
+| `PUT /:petId/images/order` | `pets:update` | `{ "imageIds": [...] }` con todas las fotos una vez (si no, 400); la primera es la portada | 200 `{ pet }` |
 | `DELETE /:petId/images/:imageId` | `pets:update` | — | 204 |
 
 ## 3. Errores propios
@@ -39,6 +39,6 @@ Base: `/api/v1/organizations/:orgId/pets`
 |---|---|---|
 | `NOT_FOUND` | 404 | Mascota inexistente, eliminada o **de otra organización**; organización de la que no eres miembro |
 | `FORBIDDEN` | 403 | Miembro sin el permiso |
-| `CONFLICT` | 409 | Slug ocupado, transición no permitida, estado cambiado a la vez, máximo de 10 fotos, orden de fotos desactualizado |
+| `CONFLICT` | 409 | Slug ocupado, transición no permitida, estado cambiado a la vez, máximo de 10 fotos |
 | `PAYLOAD_TOO_LARGE` | 413 | Foto de más de 5 MB o JSON de más de 64 KB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El contenido no es una imagen admitida (se comprueba el contenido, no la cabecera) |
