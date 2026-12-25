@@ -81,7 +81,9 @@ Auth docs: [`docs/technical/AUTHENTICATION.md`](docs/technical/AUTHENTICATION.md
   optional Google OAuth (Better Auth), organizations, memberships, invitations and organization-scoped RBAC.
   2FA and passkeys are deferred.
 - Pets (Phase 4): public catalog and detail pages, organization-scoped management with photos, fictional demo data
-  ([`docs/technical/API_PETS_CONTRACT.md`](docs/technical/API_PETS_CONTRACT.md)). Adoptions and follow-ups are not implemented yet.
+  ([`docs/technical/API_PETS_CONTRACT.md`](docs/technical/API_PETS_CONTRACT.md)).
+- Adoptions (Phase 5): applications, team review, handover and email notices
+  ([`docs/technical/API_ADOPTIONS_CONTRACT.md`](docs/technical/API_ADOPTIONS_CONTRACT.md)). Follow-ups are not implemented yet.
 - Grant platform administration: `bun run --filter @wasiyuq/api admin:grant -- user@example.com`.
 - In development, emails (verification, reset, invitations, security notices) are delivered over SMTP to Mailpit
   (`MAIL_TRANSPORT=smtp`); `MAIL_TRANSPORT=console` prints them instead. Production requires a real SMTP provider and

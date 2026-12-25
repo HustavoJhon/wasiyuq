@@ -114,3 +114,14 @@ Las filas F-AUTH-01…07 indican el estado 2.0 tras "→". Trazabilidad a implem
 | BR-PET-10 (4C) | Direcciones permanentes | `pet_slugs`, `routes/public-pets.ts`, `apps/web/server/pet-redirects.ts` | `pet-service.test.ts`, `pets-api.test.ts`, `pet-redirects.test.ts`, E2E |
 | Transversal | Readiness y recuperación de PostgreSQL | `packages/db/src/{client,health}.ts` | `outages.test.ts`, `readiness.test.ts` |
 | Transversal | Análisis estático | `eslint.config.mjs`, `.github/workflows/lint.yml` | `bun run lint` |
+
+## Actualización Fase 5 (2026-12-25)
+
+| ID | Requisito | Código 2.0 | Pruebas |
+|---|---|---|---|
+| FR-ADOP-01, FR-ADOP-02 | Formulario de postulación sin duplicados | `submitAdoptionRequestSchema`, `AdoptionService.submit`, `routes/apply.tsx` | `adoptions.test.ts`, `adoption-service.test.ts`, E2E |
+| FR-ADOP-03, FR-ADOP-05 | Aprobación y avisos (sin acta) | `process.ts`, `adoption-notices.ts` | `process.test.ts`, `adoptions-api.test.ts`, E2E |
+| FR-ADOP-04 | Listado y filtro del equipo | `AdoptionService.list`, `routes/organization-adoptions.tsx` | `adoptions-api.test.ts` (8 roles), E2E |
+| FR-ADOP-06 a FR-ADOP-08 | No aceptar, completar y cancelar | `AdoptionService.decide/withdraw` | `adoption-service.test.ts`, E2E |
+| FR-ADOP-09 | Solicitudes propias | `listMine/getMine`, `routes/my-applications.tsx` | `adoptions-api.test.ts`, E2E |
+| BR-ADP-15 | Protección de mascotas y organizaciones | `openAdoptions` | `adoption-service.test.ts` (concurrencia), `adoptions-api.test.ts` |

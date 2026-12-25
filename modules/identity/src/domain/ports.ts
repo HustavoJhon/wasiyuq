@@ -5,7 +5,7 @@ export interface EmailMessage {
   text: string;
   html: string;
   /** Message category, used for logs and test inspection (never the content). */
-  kind: "email_verification" | "password_reset" | "organization_invitation" | "account_exists" | "password_changed";
+  kind: "email_verification" | "password_reset" | "organization_invitation" | "account_exists" | "password_changed" | "adoption";
 }
 
 export interface EmailSender {

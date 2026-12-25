@@ -104,7 +104,7 @@
 | ADP-04 | Mascotas propias del adoptante | Implementado con el espacio personal; se publican como «Particular» |
 | ADM (mascotas) | CRUD global de administración | Pendiente de decisión |
 | DATA-03 | Subida de imágenes | Implementado para mascotas (disco local; almacenamiento de objetos pendiente) |
-| ADP-03 | Postular a adopción | No implementado (fase de Adopciones) |
+| ADP-03 | Postular a adopción | Implementado en la Fase 5 |
 
 ### Novedades de la Fase 4.2 (2026-12-25)
 
@@ -113,5 +113,16 @@
 | Ficha mínima de mascotas reservadas | Implementado |
 | Resumen de salud público y notas internas con permisos | Implementado |
 | Archivar y restaurar mascotas | Implementado: filtro «Archivadas» en la gestión |
-| Eliminar mascotas | Bloqueado hasta que exista el módulo de Adopciones; la web no lo ofrece |
+| Eliminar mascotas | Implementado en la Fase 5, desde el archivo y sin adopciones abiertas |
 | Enlaces permanentes con redirección | Implementado; en producción requiere la regla de `PRODUCTION_READINESS.md` |
+
+### Novedades de la Fase 5 (2026-12-25)
+
+| ID | Funcionalidad | Estado 2.0 |
+|---|---|---|
+| ADP-02, ADP-03 | Postular y seguir las solicitudes propias | Implementado: `/mascotas/{slug}/postular`, `/app/applications` |
+| TEAM-03 | Revisar, aprobar, no aceptar, cancelar y confirmar la entrega | Implementado: `/app/organizations/{id}/adoptions` |
+| ASYNC-01, ASYNC-02 | Correos de solicitud y aprobación | Implementado, y también al no aceptar, cancelar o cerrar |
+| ASYNC-02, ASYNC-05 | Acta y certificado en PDF | Aplazado (decisión 4) |
+| ASYNC-03 | Plan de seguimientos al completar | Pendiente (fase de Seguimientos); existe el aviso `completed` |
+| ADM (adopciones) | Supervisión global | Pendiente de decisión |

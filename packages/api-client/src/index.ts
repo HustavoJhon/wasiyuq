@@ -1,11 +1,16 @@
 import { z } from "zod";
 import {
   adminUserSchema,
+  adoptionCheckSchema,
   apiErrorSchema,
   currentUserSchema,
   invitationPreviewSchema,
   invitationSchema,
   meResponseSchema,
+  myAdoptionDetailSchema,
+  myAdoptionsResponseSchema,
+  organizationAdoptionDetailSchema,
+  organizationAdoptionsResponseSchema,
   memberSchema,
   membershipSummarySchema,
   organizationDetailSchema,
@@ -20,6 +25,7 @@ import {
   publicPetsResponseSchema,
   sessionSummarySchema,
   type AccountStatus,
+  type AdoptionsQuery,
   type ApiErrorCode,
   type CreateInvitationRequest,
   type CreatePetRequest,
@@ -27,6 +33,7 @@ import {
   type OrganizationPetsQuery,
   type OrganizationRole,
   type PublicPetsQuery,
+  type SubmitAdoptionRequest,
   type UpdateOrganizationRequest,
   type UpdatePetRequest,
   type UpdateProfileRequest,
@@ -105,6 +112,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   const v1 = "/api/v1";
   const petsOf = (organizationId: string) => `${v1}/organizations/${organizationId}/pets`;
+  const adoptionsOf = (organizationId: string) => `${v1}/organizations/${organizationId}/adoptions`;
   const petResponse = z.object({ pet: petSchema });
   return {
     authProviders: () => call("GET", "/api/public/auth-providers", authProvidersSchema),
@@ -155,6 +163,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
     reorderPetImages: (orgId: string, petId: string, imageIds: string[]) =>
       call("PUT", `${petsOf(orgId)}/${petId}/images/order`, petResponse, { imageIds }),
     removePetImage: (orgId: string, petId: string, imageId: string) => call("DELETE", `${petsOf(orgId)}/${petId}/images/${imageId}`, null),
+
+    myAdoptions: (query: AdoptionsQuery = {}) => call("GET", `${v1}/adoptions${queryString(query)}`, myAdoptionsResponseSchema),
+    myAdoption: (id: string) => call("GET", `${v1}/adoptions/${id}`, z.object({ adoption: myAdoptionDetailSchema })),
+    checkAdoption: (petId: string) => call("GET", `${v1}/adoptions/check/${petId}`, adoptionCheckSchema),
+    submitAdoption: (input: SubmitAdoptionRequest) => call("POST", `${v1}/adoptions`, z.object({ adoption: myAdoptionDetailSchema }), input),
+    withdrawAdoption: (id: string) => call("POST", `${v1}/adoptions/${id}/withdraw`, z.object({ adoption: myAdoptionDetailSchema })),
+
+    adoptions: (orgId: string, query: AdoptionsQuery = {}) => call("GET", `${adoptionsOf(orgId)}${queryString(query)}`, organizationAdoptionsResponseSchema),
+    adoption: (orgId: string, id: string) => call("GET", `${adoptionsOf(orgId)}/${id}`, z.object({ adoption: organizationAdoptionDetailSchema })),
+    decideAdoption: (orgId: string, id: string, step: "approve" | "reject" | "cancel" | "complete", note: string | null = null) =>
+      call("POST", `${adoptionsOf(orgId)}/${id}/${step}`, z.object({ adoption: organizationAdoptionDetailSchema }), { note }),
 
     adminUsers: (limit = 50, offset = 0) =>
       call("GET", `${v1}/admin/users?limit=${limit}&offset=${offset}`, z.object({ users: z.array(adminUserSchema), limit: z.number(), offset: z.number() })),

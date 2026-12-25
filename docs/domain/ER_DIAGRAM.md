@@ -310,9 +310,41 @@ erDiagram
     int height
     int position "la menor es la portada"
   }
+  adoptions {
+    uuid id PK
+    uuid pet_id FK
+    uuid organization_id FK
+    uuid applicant_id FK
+    text status "pending|approved|completed|rejected|cancelled"
+    text closure "nullable, team|applicant|pet_adopted"
+    text motivation
+    text why_this_pet "nullable"
+    bool experience_with_pets
+    text housing_type "house|apartment|condo|other"
+    text housing_ownership "nullable, own|rent|other"
+    bool has_yard
+    text family_composition
+    bool has_children "nullable"
+    text other_pets "nullable"
+    int hours_alone "nullable, 0-24"
+    text veterinary_plan "nullable"
+    timestamptz agreement_accepted_at
+  }
+  adoption_events {
+    uuid id PK
+    uuid adoption_id FK
+    text action "submitted|approved|rejected|cancelled|withdrawn|completed|closed"
+    uuid actor_id FK "nullable"
+    text note "nullable, INTERNO"
+    timestamptz created_at
+  }
+  pets ||--o{ adoptions : recibe
+  organizations ||--o{ adoptions : decide
+  users ||--o{ adoptions : postula
+  adoptions ||--o{ adoption_events : registra
 ```
 
-Las reglas de valores están también como `CHECK` en la base; ver `packages/db/src/__tests__/pets-schema.test.ts`.
+Las reglas de valores están también como `CHECK` en la base; ver `pets-schema.test.ts` y `adoptions-schema.test.ts` en `packages/db/src/__tests__`.
 
 ## 3. Notas de fidelidad
 

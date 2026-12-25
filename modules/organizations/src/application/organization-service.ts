@@ -135,6 +135,11 @@ export class OrganizationService {
     return role ? [...permissionsFor(role)] : [];
   }
 
+  /** Who can do something in an organization, to notify them. For other modules: it does not authorize any reader. */
+  async membersWith(organizationId: string, permission: OrganizationPermission): Promise<MemberRecord[]> {
+    return (await this.repo.listMembers(organizationId)).filter((member) => roleHasPermission(member.role, permission));
+  }
+
   /** Generic organization-scoped guard for other modules (pets, adoptions...). */
   async authorize(userId: string, organizationId: string, permission: OrganizationPermission): Promise<ActorMembership> {
     const { actor } = await this.memberContext(organizationId, userId);
@@ -164,7 +169,9 @@ export class OrganizationService {
     assertNotPersonal(organization.kind, "delete");
     requirePermission(member, "team:delete");
     if (confirmName !== organization.name) throw invalid("El nombre no coincide", "name_mismatch");
-    await this.repo.archive(organizationId);
+    await this.repo.archive(organizationId, (openAdoptions) => {
+      if (openAdoptions) throw conflict("Tiene solicitudes de adopción abiertas. Ciérralas antes de eliminar la organización", "open_adoptions");
+    });
   }
 
   async switchOrganization(actor: Actor, organizationId: string): Promise<void> {

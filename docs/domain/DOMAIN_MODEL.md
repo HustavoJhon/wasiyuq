@@ -114,9 +114,9 @@ La publicación no es un dato aparte: una mascota se lista en el catálogo si es
 
 ### Relación con Adopciones (contrato)
 
-`modules/pets` define el puerto `AdoptionProcesses` (`activityOf(petId)` → `none`, `active` o `unknown`), que implementará `modules/adoptions`. Mientras no exista, la composición usa `adoptionsUnavailable`, que siempre responde `unknown`, y eliminar se rechaza.
+`modules/pets` define el puerto `AdoptionProcesses` (`activityOf(petId)` → `none`, `active` o `unknown`), que implementa `modules/adoptions` (`openAdoptions`). Una composición sin ese módulo usa `adoptionsUnavailable`, que siempre responde `unknown`, y eliminar se rechaza.
 
-Al implementar Adopciones, abrir un proceso debe pasar la mascota a `in_process` en la misma transacción. Eliminar y archivar solo se aplican si el estado sigue siendo el comprobado, así que una adopción que empiece a la vez prevalece.
+La pregunta se hace con la mascota bloqueada y dentro de la transacción que la cambiará. Quien abre una solicitud bloquea antes la misma fila, así que ninguna puede aparecer entre la respuesta y el cambio. `modules/adoptions` mueve la mascota solo a través de `PetAdoptionGateway`.
 
 ### Decisiones de negocio
 
@@ -124,3 +124,14 @@ Confirmadas (1B, 2C, 3B, 4C): [`PET_POLICY_DECISIONS.md`](../business/PET_POLICY
 
 1. CRUD global de mascotas para administradores de plataforma (F-PET-03): no implementado; exige decidir su alcance.
 2. Recomendaciones de compatibilidad y salud estructurada (vacunas, esterilización): no hay reglas documentadas; la salud es texto libre.
+
+## 9. Implementación 2.0 — adopciones (Fase 5, 2026-12-25)
+
+| Agregado | Código | Invariantes |
+|---|---|---|
+| **Adoption** (raíz) | `modules/adoptions` | Pertenece a la organización dueña de la mascota al postular; respuestas inmutables; una abierta por persona y mascota; una elegida por mascota; historial que solo crece |
+
+- **Puertos:** `PetGateway` y `PetDirectory` (mascotas), `AdoptionAuthorizer` (organizaciones) y `AdoptionNotifier` (correo). Se conectan en `apps/api/src/services.ts`.
+- **Organizaciones:** `OrganizationProcesses` impide archivar una con solicitudes abiertas, con el mismo bloqueo.
+- **Avisos:** se envían después de guardar. Si uno falla se registra, y la decisión se mantiene.
+- **Pendiente:** acta en PDF, seguimientos y supervisión global para administradores de plataforma.

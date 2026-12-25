@@ -245,7 +245,7 @@ function Editor({ orgId, pet, permissions }: { orgId: string; pet: Pet; permissi
         </Button>
       }
     >
-      <Publication orgId={orgId} pet={pet} />
+      <Publication orgId={orgId} pet={pet} adoptions={permissions.includes("adoptions:view")} />
       <Photos orgId={orgId} pet={pet} />
       <PetForm id="pet-form" pet={pet} serverErrors={fieldErrors(save.error)} onSubmit={save.mutate} onEdit={() => (unsaved.setDirty(true), setInvalid(0))} onInvalid={setInvalid}>
         <FormError error={save.error} />
@@ -271,7 +271,7 @@ const publicationHint: Record<Pet["status"], string> = {
   adopted: "Ya encontró un hogar.",
 };
 
-function Publication({ orgId, pet }: { orgId: string; pet: Pet }) {
+function Publication({ orgId, pet, adoptions }: { orgId: string; pet: Pet; adoptions: boolean }) {
   const publication = usePublication(orgId);
   const next = pet.status === "available" ? "withheld" : pet.status === "withheld" ? "available" : null;
   return (
@@ -279,6 +279,11 @@ function Publication({ orgId, pet }: { orgId: string; pet: Pet }) {
       <div className="min-w-0 flex-1 basis-56">
         <PetStatusLabel status={pet.status} />
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{publicationHint[pet.status]}</p>
+        {adoptions && (
+          <Link to="/app/organizations/$orgId/adoptions" params={{ orgId }} search={{ pet: pet.id }} className="mt-1 inline-flex min-h-6 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+            Ver sus solicitudes
+          </Link>
+        )}
       </div>
       {next && (
         <Button variant={next === "available" ? "default" : "outline"} size="sm" disabled={publication.isPending} onClick={() => publication.mutate({ pet, status: next })}>
@@ -398,7 +403,7 @@ function HealthNotes({ orgId, petId, onDirty }: { orgId: string; petId: string; 
   );
 }
 
-/** Deleting is not offered: the server refuses it until the adoptions module can say that nothing depends on the pet. */
+/** Deleting is only offered from the archive: a first step that can be undone. */
 function ArchivePet({ orgId, pet, onArchived }: { orgId: string; pet: Pet; onArchived: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const navigate = editRoute.useNavigate();
@@ -487,6 +492,48 @@ function ArchivedPet({ orgId, pet, permissions }: { orgId: string; pet: Pet; per
         </div>
       </div>
       {permissions.includes("pets:view-health-notes") && <HealthNotes orgId={orgId} petId={pet.id} />}
+      {permissions.includes("pets:delete") && pet.status !== "adopted" && <DeletePet orgId={orgId} pet={pet} />}
     </EditorFrame>
+  );
+}
+
+function DeletePet({ orgId, pet }: { orgId: string; pet: Pet }) {
+  const [confirming, setConfirming] = useState(false);
+  const navigate = editRoute.useNavigate();
+  const refresh = useRefreshPets(orgId);
+  const remove = useMutation({
+    mutationFn: () => api.deletePet(orgId, pet.id),
+    onSuccess: async () => {
+      toast.success(`${pet.name} se eliminó`);
+      await navigate({ to: "/app/organizations/$orgId/pets", params: { orgId } });
+      await refresh();
+    },
+    onError: (error) => {
+      setConfirming(false);
+      toast.error(errorMessage(error));
+    },
+  });
+  return (
+    <section aria-labelledby="delete" className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t pt-8">
+      <div className="min-w-0 flex-1 basis-56">
+        <h2 id="delete" className="font-semibold tracking-tight">
+          Eliminar
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Solo si se registró por error. Dejará de aparecer también en el archivo.</p>
+      </div>
+      <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+        Eliminar mascota
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        title={`¿Eliminar a ${pet.name}?`}
+        description="Tu equipo no podrá volver a verla ni restaurarla."
+        confirmLabel="Eliminar"
+        pendingLabel="Eliminando…"
+        pending={remove.isPending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => remove.mutate()}
+      />
+    </section>
   );
 }

@@ -1,37 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { expectAccessible, newClient, verifiedUser } from "./support";
-
-const photo = (name: string) => ({
-  name: `${name}.webp`,
-  mimeType: "image/webp",
-  buffer: readFileSync(new URL(`../../../database/demo/photos/${name}.webp`, import.meta.url)),
-});
-const unique = (name: string) => `${name} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-
-async function createOrganization(page: Page, name: string): Promise<string> {
-  await page.getByRole("link", { name: "Organizaciones" }).click();
-  await page.getByLabel("Nombre de la organización").fill(name);
-  await page.getByRole("button", { name: "Crear organización" }).click();
-  await expect(page.getByLabel("Organización activa").locator("option:checked")).toHaveText(name);
-  await page.getByRole("link", { name: "Mascotas", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Mascotas", exact: true })).toBeVisible();
-  await expect(page.getByText(name).last()).toBeVisible();
-  return new URL(page.url()).pathname.split("/")[3];
-}
-
-async function createPet(page: Page, name: string, photos: string[] = []) {
-  await page.getByRole("link", { name: "Nueva mascota" }).click();
-  if (photos.length) {
-    await page.getByLabel("Añadir fotos").setInputFiles(photos.map(photo));
-    await expect(page.getByRole("button", { name: /^Eliminar foto/ })).toHaveCount(photos.length);
-  }
-  await page.getByLabel("Nombre", { exact: true }).fill(name);
-  await page.getByText("Perro", { exact: true }).click();
-  await page.getByText("Mediano", { exact: true }).click();
-  await page.getByRole("button", { name: "Guardar mascota" }).click();
-  await expect(page.getByRole("link", { name })).toBeVisible();
-}
+import { createOrganization, createPet, expectAccessible, newClient, unique, verifiedUser } from "./support";
 
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 

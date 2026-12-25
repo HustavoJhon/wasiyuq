@@ -9,6 +9,7 @@ import { cacheControl, originGuard, requestContext, requireAuth, requireVerified
 import { rateLimit } from "./http/rate-limit";
 import { log } from "./logger";
 import { adminRoutes } from "./routes/admin";
+import { myAdoptionRoutes, organizationAdoptionRoutes } from "./routes/adoptions";
 import { invitationRoutes } from "./routes/invitations";
 import { meRoutes } from "./routes/me";
 import { organizationRoutes } from "./routes/organizations";
@@ -111,10 +112,12 @@ export function createApp(options: AppOptions) {
     v1.use("*", userLimit);
     v1.route("/me", meRoutes(services));
     v1.route("/roles", roleRoutes());
-    for (const path of ["/organizations", "/organizations/*", "/invitations/*"]) v1.use(path, requireVerifiedEmail);
+    for (const path of ["/organizations", "/organizations/*", "/invitations/*", "/adoptions", "/adoptions/*"]) v1.use(path, requireVerifiedEmail);
     v1.use("/invitations/*", rateLimit({ windowMs: 60_000, max: 20, key: (c) => `inv:${c.get("auth")?.user.id ?? ""}` }));
     v1.route("/organizations", organizationRoutes(services));
     v1.route("/organizations/:orgId/pets", petRoutes(services));
+    v1.route("/organizations/:orgId/adoptions", organizationAdoptionRoutes(services));
+    v1.route("/adoptions", myAdoptionRoutes(services));
     v1.route("/invitations", invitationRoutes(services));
     v1.route("/admin", adminRoutes(services));
     app.route("/api/v1", v1);

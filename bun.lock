@@ -19,6 +19,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@wasiyuq/db": "workspace:*",
+        "@wasiyuq/module-adoptions": "workspace:*",
         "@wasiyuq/module-identity": "workspace:*",
         "@wasiyuq/module-organizations": "workspace:*",
         "@wasiyuq/module-pets": "workspace:*",
@@ -86,7 +87,14 @@
     "modules/adoptions": {
       "name": "@wasiyuq/module-adoptions",
       "version": "0.1.0",
+      "dependencies": {
+        "@wasiyuq/db": "workspace:*",
+        "@wasiyuq/validation": "workspace:*",
+        "drizzle-orm": "0.45.4",
+      },
       "devDependencies": {
+        "@types/bun": "^1.2.0",
+        "@wasiyuq/module-pets": "workspace:*",
         "typescript": "^5.8.0",
       },
     },

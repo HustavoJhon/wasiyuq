@@ -22,10 +22,16 @@ const manages = (permissions: readonly OrganizationPermission[]) =>
 export function navigationFor({ platformRole, activeOrganization, permissions }: NavigationInput): NavItem[] {
   const items: NavItem[] = [
     { label: "Inicio", to: "/app" },
+    { label: "Mis solicitudes", to: "/app/applications" },
     { label: "Organizaciones", to: "/app/organizations" },
   ];
-  if (activeOrganization && permissions.includes("pets:view")) {
-    items.splice(1, 0, { label: "Mascotas", to: "/app/organizations/$orgId/pets", params: { orgId: activeOrganization.id } });
+  if (activeOrganization) {
+    const params = { orgId: activeOrganization.id };
+    // What the active space manages goes right after the home page.
+    const managed: NavItem[] = [];
+    if (permissions.includes("pets:view")) managed.push({ label: "Mascotas", to: "/app/organizations/$orgId/pets", params });
+    if (permissions.includes("adoptions:view")) managed.push({ label: "Adopciones", to: "/app/organizations/$orgId/adoptions", params });
+    items.splice(1, 0, ...managed);
   }
   if (activeOrganization && activeOrganization.kind === "organization") {
     items.push({
@@ -42,7 +48,7 @@ export function navigationFor({ platformRole, activeOrganization, permissions }:
 /** Organization modules and whether the current role can see them. Only the ones with a route are built. */
 export const moduleCatalog = [
   { key: "pets", label: "Mascotas", permission: "pets:view", to: "/app/organizations/$orgId/pets" },
-  { key: "adoptions", label: "Adopciones", permission: "adoptions:view" },
+  { key: "adoptions", label: "Adopciones", permission: "adoptions:view", to: "/app/organizations/$orgId/adoptions" },
   { key: "follow-ups", label: "Seguimientos", permission: "follow-ups:view" },
   { key: "blog", label: "Blog", permission: "blog:view" },
   { key: "events", label: "Eventos", permission: "events:view" },

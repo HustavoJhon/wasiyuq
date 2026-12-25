@@ -43,10 +43,10 @@ Un test (`modules/organizations/src/__tests__/domain.test.ts`) compara el mapa c
 ## 3. Cómo se aplica (servidor)
 
 1. `requireAuth` resuelve la sesión desde la cookie (BD en cada petición; usuario suspendido → sin sesión).
-2. `requireVerifiedEmail` en `/organizations*` e `/invitations*` (equivale al middleware `verified` legacy).
+2. `requireVerifiedEmail` en `/organizations*`, `/invitations*` y `/adoptions*` (equivale al middleware `verified` legacy).
 3. Cada caso de uso de `OrganizationService` vuelve a leer la membresía del usuario **en la organización del recurso** y aplica `requirePermission` (deny by default).
 4. **No miembros reciben 404**, no 403, para no revelar la existencia de organizaciones.
-5. `OrganizationService.authorize(userId, orgId, permission)` es la guardia reutilizable para los módulos futuros (pets, adoptions…).
+5. `OrganizationService.authorize(userId, orgId, permission)` es la guardia reutilizable para los demás módulos (pets, adoptions…). `adoptions:view` permite seguir el proceso; los datos de quien postula y las decisiones exigen `adoptions:update-status`. `adoptions:generate-docs` aún no se usa.
 6. La UI solo oculta acciones; nunca es la barrera de seguridad (los tests de API ejercen las acciones prohibidas directamente).
 
 ## 4. Reglas adicionales (endurecimientos documentados respecto al legacy)

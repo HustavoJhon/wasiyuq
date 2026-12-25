@@ -16,12 +16,14 @@ import {
   users,
   type DatabaseConfig,
   type DatabaseHandle,
+  type Transaction,
 } from "@wasiyuq/db";
 import { PET_MAX_IMAGES, type OrganizationPermission } from "@wasiyuq/validation";
 import { PetService, type PetInput } from "../application/pet-service";
 import { adoptionsUnavailable } from "../application/ports";
 import { PetError } from "../domain/errors";
 import type { AdoptionActivity } from "../domain/status";
+import { PetAdoptionGateway } from "../infrastructure/pet-adoption-gateway";
 import { DrizzlePetRepository } from "../infrastructure/drizzle-pet-repository";
 import { BunImageResizer } from "../infrastructure/bun-image-resizer";
 import { LocalImageStorage } from "../infrastructure/local-image-storage";
@@ -71,12 +73,12 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
   beforeAll(async () => {
     handle = createDatabase(testDb as DatabaseConfig);
     root = await mkdtemp(join(tmpdir(), "wasiyuq-pets-"));
-    repo = new DrizzlePetRepository(handle.db);
+    repo = new DrizzlePetRepository(handle.db, { activityOf: () => Promise.resolve(activity) });
     service = new PetService(repo, new LocalImageStorage(root), new BunImageResizer(), {
       async authorize(userId, organizationId, permission) {
         if (!grants.get(`${userId}:${organizationId}`)?.includes(permission)) throw new Denied();
       },
-    }, { activityOf: () => Promise.resolve(activity) });
+    });
   });
   afterEach(() => void (activity = "none"));
   afterAll(async () => {
@@ -152,8 +154,8 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     const { org, user } = await setup();
     const pet = await service.create(user, org, input());
     const refused = async () => failure(service.remove(user, org, pet.id));
-    // The real wiring until the adoptions module exists.
-    activity = await adoptionsUnavailable.activityOf(pet.id);
+    // Without the adoptions module.
+    activity = await adoptionsUnavailable.activityOf(pet.id, handle.db as unknown as Transaction);
     expect(await refused()).toBe("CONFLICT:delete_unverified");
     activity = "active";
     expect(await refused()).toBe("CONFLICT:delete_active_adoption");
@@ -162,24 +164,26 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect(await refused()).toBe("CONFLICT:delete_active_adoption");
     await force(pet.id, "adopted");
     expect(await refused()).toBe("CONFLICT:delete_adopted");
-    expect(await repo.softDelete(org, pet.id, user, "available")).toBe(false);
     expect(await eventsOf(pet.id)).toEqual([]);
     expect((await service.get(user, org, pet.id)).status).toBe("adopted");
   });
 
-  test("an adoption that starts while a pet is being deleted or archived wins", async () => {
+  test("the pet stays locked from the adoption check to the change", async () => {
     const { org, user } = await setup();
     const pet = await service.create(user, org, input());
-    const racing = new PetService(repo, new LocalImageStorage(root), new BunImageResizer(), { authorize: () => Promise.resolve() }, {
+    let waiting: Promise<unknown> | undefined;
+    let finished = false;
+    const racing = new DrizzlePetRepository(handle.db, {
       activityOf: async () => {
-        await force(pet.id, "in_process");
+        // Someone else wants the same pet right after the check.
+        waiting = handle.db.transaction((tx) => new PetAdoptionGateway().lock(tx, pet.id)).then((locked) => ((finished = true), locked));
+        await Bun.sleep(80);
+        expect(finished).toBe(false);
         return "none";
       },
     });
-    expect(await failure(racing.remove(user, org, pet.id))).toBe("CONFLICT:status_changed");
-    await handle.db.update(pets).set({ status: "available" }).where(eq(pets.id, pet.id));
-    expect(await failure(racing.archive(user, org, pet.id))).toBe("CONFLICT:status_changed");
-    expect(await service.get(user, org, pet.id)).toMatchObject({ status: "in_process", archive: null });
+    expect(await racing.archive(org, pet.id, user, () => "withheld")).toBe(true);
+    expect(await waiting).toMatchObject({ status: "withheld", active: false });
   });
 
   test("archiving hides and freezes a pet without losing anything; restoring never republishes it", async () => {

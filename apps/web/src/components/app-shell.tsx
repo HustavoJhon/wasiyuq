@@ -27,6 +27,7 @@ function OrganizationSwitcher() {
       // On a page of the previous organization, open the same section of the new one.
       if (!orgId || orgId === id) return;
       if (pathname.includes("/pets")) await navigate({ to: "/app/organizations/$orgId/pets", params: { orgId: id } });
+      else if (pathname.includes("/adoptions")) await navigate({ to: "/app/organizations/$orgId/adoptions", params: { orgId: id } });
       else if (me?.memberships.find((m) => m.organizationId === id)?.kind === "personal") await navigate({ to: "/app" });
       else await navigate({ to: "/app/organizations/$orgId", params: { orgId: id } });
     },
@@ -65,7 +66,7 @@ function VerificationBanner({ email }: { email: string }) {
     <Alert variant="warning" className="rounded-none border-x-0 border-t-0">
       <MailWarning aria-hidden className="h-4 w-4" />
       <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>Verifica tu correo para crear organizaciones y aceptar invitaciones.</span>
+        <span>Verifica tu correo para postular a una adopción, crear organizaciones y aceptar invitaciones.</span>
         {state === "sent" ? (
           <span className="font-medium">Correo enviado a {email}.</span>
         ) : (

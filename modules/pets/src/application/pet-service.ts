@@ -6,7 +6,6 @@ import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetIm
 import { assertCanArchive, assertCanDelete, assertTransition, statusOnArchive } from "../domain/status";
 import {
   SlugTakenError,
-  type AdoptionProcesses,
   type CatalogFilters,
   type OrganizationPetFilters,
   type PetAuthorizer,
@@ -15,6 +14,7 @@ import {
   type PetImageStorage,
   type PetRepository,
   type PublicPet,
+  type PetSummary,
   type PublishedPet,
   type ReservedPet,
 } from "./ports";
@@ -36,7 +36,6 @@ export class PetService {
     private readonly storage: PetImageStorage,
     private readonly resizer: PetImageResizer,
     private readonly authorizer: PetAuthorizer,
-    private readonly adoptions: AdoptionProcesses,
     /** Harmless problems that should still be noticed (a leftover file, a photo that cannot be resized). */
     private readonly onWarning: (message: string, error: unknown) => void = () => {},
   ) {}
@@ -57,6 +56,27 @@ export class PetService {
     if (!pet) throw petNotFound();
     if (pet.status === "withheld") return { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.images[0] ?? null };
     return { ...withSafePublisher(pet), status: pet.status };
+  }
+
+  /** For other modules, which authorize their own readers. */
+  async summaries(petIds: string[]): Promise<Map<string, PetSummary>> {
+    const found = await this.repo.findSummaries(petIds);
+    return new Map(
+      found.map((pet) => [
+        pet.id,
+        {
+          id: pet.id,
+          organizationId: pet.organizationId,
+          name: pet.name,
+          slug: pet.slug,
+          species: pet.species,
+          cover: pet.images[0] ?? null,
+          published: pet.published,
+          status: pet.status,
+          publisher: withSafePublisher(pet).publisher.name,
+        },
+      ]),
+    );
   }
 
   /** The photo, if anyone may see it now. Its bytes are read apart, so a cached copy can be confirmed without them. */
@@ -171,8 +191,10 @@ export class PetService {
   async archive(userId: string, organizationId: string, petId: string): Promise<Pet> {
     const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
     if (pet.archive) return pet;
-    assertCanArchive(pet.status, await this.adoptions.activityOf(petId));
-    if (!(await this.repo.archive(organizationId, petId, userId, pet.status, statusOnArchive(pet.status)))) throw statusChanged();
+    await this.repo.archive(organizationId, petId, userId, (status, activity) => {
+      assertCanArchive(status, activity);
+      return statusOnArchive(status);
+    });
     return this.reload(organizationId, petId);
   }
 
@@ -184,9 +206,8 @@ export class PetService {
 
   /** Soft delete: the row, its slugs, its images and its history are kept, but nobody can recover it from the application. */
   async remove(userId: string, organizationId: string, petId: string): Promise<void> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
-    assertCanDelete(pet.status, await this.adoptions.activityOf(petId));
-    if (!(await this.repo.softDelete(organizationId, petId, userId, pet.status))) throw statusChanged();
+    await this.authorizer.authorize(userId, organizationId, "pets:delete");
+    if (!(await this.repo.softDelete(organizationId, petId, userId, assertCanDelete))) throw petNotFound();
   }
 
   async addImage(userId: string, organizationId: string, petId: string, file: Uint8Array): Promise<PetImage> {

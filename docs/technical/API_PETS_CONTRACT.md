@@ -42,7 +42,7 @@ Base: `/api/v1/organizations/:orgId/pets`
 | `PUT /:petId/health-notes` | `pets:update-health-notes` | `{ "healthNotes": texto \| null }` | 200 `{ healthNotes }` |
 | `POST /:petId/archive` | `pets:delete` | — | 200 `{ pet }`, con `archive: { at, by }` |
 | `POST /:petId/restore` | `pets:delete` | — | 200 `{ pet }`; vuelve reservada o adoptada |
-| `DELETE /:petId` | `pets:delete` | — | 204 (borrado lógico). **Hoy siempre 409**: ver [`STATE_MACHINES.md`](../domain/STATE_MACHINES.md) §5.5 |
+| `DELETE /:petId` | `pets:delete` | — | 204 (borrado lógico), o 409 si está adoptada o tiene solicitudes abiertas: ver [`STATE_MACHINES.md`](../domain/STATE_MACHINES.md) §5.5 |
 | `GET /:petId/images/:imageId` | `pets:view` | `w` en la consulta | Bytes de la foto, `Cache-Control: private, no-cache` |
 | `POST /:petId/images` | `pets:update` | Bytes de la foto (JPEG, PNG o WebP; hasta 5 MB) | 201 `{ image }` |
 | `PUT /:petId/images/order` | `pets:update` | `{ "imageIds": [...] }` con todas las fotos una vez (si no, 400); la primera es la portada | 200 `{ pet }` |

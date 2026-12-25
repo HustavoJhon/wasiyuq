@@ -48,6 +48,7 @@ EmailSender (puerto)  ──►  SmtpEmailSender (nodemailer)  ──►  Mailpi
 | `password_changed` | Tras restablecer la contraseña (todas las sesiones revocadas) | Inicio de sesión |
 | `account_exists` | Alguien intenta registrarse con un correo que ya tiene cuenta | Inicio de sesión |
 | `organization_invitation` | Invitación a una organización | Invitación, 3 días |
+| `adoption` | Solicitud nueva, aprobada, no aceptada, cancelada, retirada o cerrada por entrega a otra familia | La solicitud en el panel; exige sesión y permiso |
 
 ## 3. Comportamiento ante fallos
 

@@ -14,6 +14,7 @@ import {
   type CreateInvitationOutcome,
   type InvitationRecord,
   type MemberRecord,
+  type OrganizationProcesses,
   type OrganizationProfileChanges,
   type OrganizationRecord,
   type OrganizationRepository,
@@ -59,7 +60,11 @@ function isSlugViolation(error: unknown): boolean {
 const likePrefix = (value: string) => `${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export class DrizzleOrganizationRepository implements OrganizationRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    /** Absent when no module opens processes in organizations. */
+    private readonly processes?: OrganizationProcesses,
+  ) {}
 
   async findOrganization(id: string) {
     const [row] = await this.db.select().from(organizations).where(and(eq(organizations.id, id), active)).limit(1);
@@ -136,10 +141,11 @@ export class DrizzleOrganizationRepository implements OrganizationRepository {
     }
   }
 
-  async archive(id: string) {
+  async archive(id: string, guard: (openAdoptions: boolean) => void) {
     return this.db.transaction(async (tx) => {
       const now = new Date();
       await tx.update(organizations).set({ archivedAt: now }).where(and(eq(organizations.id, id), active));
+      guard((await this.processes?.existIn(id, tx)) ?? false);
       const removed = await tx
         .delete(organizationMemberships)
         .where(eq(organizationMemberships.organizationId, id))
