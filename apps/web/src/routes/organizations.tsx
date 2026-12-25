@@ -30,15 +30,15 @@ export function OrganizationsPage() {
   const errors = fieldErrors(create.error);
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Organizaciones</h1>
+    <div className="grid gap-12">
+      <h1 className="text-title">Organizaciones</h1>
       <Card>
         <CardHeader>
           <CardTitle>Mis membresías</CardTitle>
           <CardDescription>Puedes pertenecer a varias organizaciones con roles distintos.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-lg border">
             {me.memberships.map((m) => (
               <li key={m.organizationId} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <div className="flex flex-wrap items-center gap-2">

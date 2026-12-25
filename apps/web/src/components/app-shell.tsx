@@ -26,7 +26,7 @@ function OrganizationSwitcher() {
       </Label>
       <Select
         id="org-switcher"
-        className="h-9 w-full min-w-0 max-w-[14rem]"
+        className="h-10 w-full min-w-0 max-w-[14rem] rounded-full border-transparent bg-secondary text-sm"
         value={me.activeOrganizationId ?? ""}
         disabled={switchOrg.isPending}
         onChange={(event) => switchOrg.mutate(event.target.value)}
@@ -93,10 +93,10 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-card focus:p-2">
+      <a href="#main" className="sr-only focus:not-sr-only z-50 focus:absolute focus:left-3 focus:top-3 focus:rounded-full focus:bg-card focus:px-4 focus:py-2 focus:shadow-soft">
         Saltar al contenido
       </a>
-      <header className="border-b bg-card">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur-xl backdrop-saturate-150">
         <div className="container flex h-16 items-center justify-between gap-3">
           <Brand />
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -109,16 +109,16 @@ export function AppShell() {
         </div>
         {!me.user.emailVerified && <VerificationBanner email={me.user.email} />}
       </header>
-      <div className="container grid gap-6 py-6 md:grid-cols-[200px_1fr]">
-        <nav aria-label="Navegación principal">
-          <ul className="flex gap-1 overflow-x-auto md:flex-col">
+      <div className="container grid gap-6 py-4 md:grid-cols-[190px_minmax(0,1fr)] md:gap-12 md:py-10">
+        <nav aria-label="Navegación principal" className="min-w-0">
+          <ul className="scrollbar-none -mx-5 flex gap-1 overflow-x-auto px-5 md:sticky md:top-24 md:mx-0 md:flex-col md:px-0">
             {items.map((item) => (
               <li key={item.to}>
                 <Link
                   to={item.to}
                   params={item.params}
-                  activeOptions={{ exact: item.to === "/app" }}
-                  className="block rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground [&.active]:bg-secondary [&.active]:font-medium [&.active]:text-foreground"
+                  activeOptions={{ exact: item.to === "/app" || item.to === "/app/organizations" || item.to === "/app/organizations/$orgId", includeSearch: false }}
+                  className="flex h-11 items-center whitespace-nowrap rounded-full px-4 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground md:h-10 [&.active]:bg-secondary [&.active]:font-medium [&.active]:text-foreground"
                 >
                   {item.label}
                 </Link>

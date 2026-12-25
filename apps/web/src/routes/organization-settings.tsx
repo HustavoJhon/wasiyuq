@@ -117,7 +117,7 @@ function MembersSection({ orgId, myRole, can }: { orgId: string; myRole: Organiz
             <AlertDescription>{errorMessage(error ?? actionError)}</AlertDescription>
           </Alert>
         )}
-        <div className="overflow-x-auto rounded-md border">
+        <div className="relative overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <caption className="sr-only">Miembros de la organización</caption>
             <thead className="bg-muted text-left text-muted-foreground">
@@ -245,7 +245,7 @@ function InvitationsSection({ orgId, myRole, can }: { orgId: string; myRole: Org
         ) : null}
         {data && data.invitations.length === 0 && <p className="text-sm text-muted-foreground">No hay invitaciones pendientes.</p>}
         {data && data.invitations.length > 0 && (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-lg border">
             {data.invitations.map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                 <div>
@@ -278,7 +278,7 @@ function DangerZone({ orgId, name }: { orgId: string; name: string }) {
     },
   });
   return (
-    <Card className="border-destructive/40">
+    <Card>
       <CardHeader>
         <CardTitle>Eliminar organización</CardTitle>
         <CardDescription>
@@ -316,9 +316,9 @@ export function OrganizationSettingsPage() {
   const showInvitations = can("invitation:create") || can("invitation:cancel");
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-12">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{data.organization.name}</h1>
+        <h1 className="text-title">{data.organization.name}</h1>
         <Badge variant="secondary">{organizationRoleLabels[data.role].label}</Badge>
       </div>
       <ProfileSection orgId={orgId} can={can} />

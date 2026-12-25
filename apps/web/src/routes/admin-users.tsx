@@ -15,8 +15,8 @@ export function AdminUsersPage() {
   });
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Administración de la plataforma</h1>
+    <div className="grid gap-10">
+      <h1 className="text-title">Administración de la plataforma</h1>
       <Card>
         <CardHeader>
           <CardTitle>Usuarios</CardTitle>
@@ -28,7 +28,7 @@ export function AdminUsersPage() {
               <AlertDescription>{errorMessage(error ?? setStatus.error)}</AlertDescription>
             </Alert>
           )}
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-lg border">
             {data?.users.map((user) => (
               <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                 <div>
