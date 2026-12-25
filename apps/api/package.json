@@ -17,6 +17,7 @@
     "@wasiyuq/db": "workspace:*",
     "@wasiyuq/module-identity": "workspace:*",
     "@wasiyuq/module-organizations": "workspace:*",
+    "@wasiyuq/module-pets": "workspace:*",
     "@wasiyuq/validation": "workspace:*",
     "hono": "^4.7.0",
     "zod": "4.6.7"

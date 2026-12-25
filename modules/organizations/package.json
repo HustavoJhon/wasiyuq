@@ -20,6 +20,7 @@
     "typescript": "^5.8.0"
   },
   "dependencies": {
+    "@wasiyuq/core": "workspace:*",
     "@wasiyuq/db": "workspace:*",
     "@wasiyuq/validation": "workspace:*",
     "drizzle-orm": "0.45.4"

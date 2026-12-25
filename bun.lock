@@ -16,6 +16,7 @@
         "@wasiyuq/db": "workspace:*",
         "@wasiyuq/module-identity": "workspace:*",
         "@wasiyuq/module-organizations": "workspace:*",
+        "@wasiyuq/module-pets": "workspace:*",
         "@wasiyuq/validation": "workspace:*",
         "hono": "^4.7.0",
         "zod": "4.6.7",
@@ -124,6 +125,7 @@
       "name": "@wasiyuq/module-organizations",
       "version": "0.1.0",
       "dependencies": {
+        "@wasiyuq/core": "workspace:*",
         "@wasiyuq/db": "workspace:*",
         "@wasiyuq/validation": "workspace:*",
         "drizzle-orm": "0.45.4",
@@ -136,7 +138,14 @@
     "modules/pets": {
       "name": "@wasiyuq/module-pets",
       "version": "0.1.0",
+      "dependencies": {
+        "@wasiyuq/core": "workspace:*",
+        "@wasiyuq/db": "workspace:*",
+        "@wasiyuq/validation": "workspace:*",
+        "drizzle-orm": "0.45.4",
+      },
       "devDependencies": {
+        "@types/bun": "^1.2.0",
         "typescript": "^5.8.0",
       },
     },
