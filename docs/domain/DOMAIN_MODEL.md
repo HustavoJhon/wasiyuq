@@ -104,19 +104,23 @@ Contexto `modules/pets` (`domain/`, `application/`, `infrastructure/`, API públ
 
 | Elemento | Legacy | Invariantes implementadas |
 |---|---|---|
-| **Pet** (raíz) | `Pet` | Pertenece siempre a una organización; nombre, especie y tamaño obligatorios; edad en años (0–50) y meses (0–11), ambas o ninguna; slug único global, incluidas las eliminadas; borrado lógico |
+| **Pet** (raíz) | `Pet` | Pertenece siempre a una organización; nombre, especie y tamaño obligatorios; edad en años (0–50) y meses (0–11), ambas o ninguna; identidad permanente (`id`) independiente del nombre; slug único global; notas internas de salud fuera del agregado, con permisos propios; archivada no admite cambios; borrado lógico solo si ninguna adopción depende de ella |
 | **PetImage** (parte de Pet) | `photos` (JSON) | JPEG, PNG o WebP, hasta 5 MB (regla legacy) y 10 por mascota (límite técnico); orden explícito, la primera es la portada; se guarda sin metadatos |
 | **PetStatus** | `PetStatus` | Transiciones en [`STATE_MACHINES.md`](STATE_MACHINES.md) §5.4 |
+| **Historial de direcciones** (`pet_slugs`) | — | Todas las usadas, incluida la actual. Cada una pertenece a una sola mascota para siempre |
+| **Historial de archivo** (`pet_events`) | — | Archivada, restaurada o eliminada: quién y cuándo. Solo se añade, en la misma transacción que el cambio |
 
 La publicación no es un dato aparte: una mascota se lista en el catálogo si está `available` y su organización no está archivada (comportamiento legacy de `searchPublished`).
 
-### Decisiones pendientes de negocio
+### Relación con Adopciones (contrato)
 
-Alternativas y recomendaciones de los puntos 1 a 4: [`PET_POLICY_DECISIONS.md`](../business/PET_POLICY_DECISIONS.md).
+`modules/pets` define el puerto `AdoptionProcesses` (`activityOf(petId)` → `none`, `active` o `unknown`), que implementará `modules/adoptions`. Mientras no exista, la composición usa `adoptionsUnavailable`, que siempre responde `unknown`, y eliminar se rechaza.
 
-1. ¿Debe seguir abierta por enlace la ficha de una mascota `withheld` («Reservado»)? Hoy sí, como en el sistema anterior.
-2. ¿`medical_notes` debe ser pública? Hoy sí, como en el sistema anterior; el formulario lo advierte.
-3. ¿Se puede eliminar una mascota `in_process` o `adopted`? Hoy sí; convendrá restringirlo al implementar Adopciones.
-4. ¿Regenerar el slug al renombrar? Hoy sí (paridad); los enlaces antiguos dejan de funcionar.
-5. CRUD global de mascotas para administradores de plataforma (F-PET-03): no implementado; exige decidir su alcance.
-6. Recomendaciones de compatibilidad y salud estructurada (vacunas, esterilización): no hay reglas documentadas; la salud es texto libre.
+Al implementar Adopciones, abrir un proceso debe pasar la mascota a `in_process` en la misma transacción. Eliminar y archivar solo se aplican si el estado sigue siendo el comprobado, así que una adopción que empiece a la vez prevalece.
+
+### Decisiones de negocio
+
+Confirmadas (1B, 2C, 3B, 4C): [`PET_POLICY_DECISIONS.md`](../business/PET_POLICY_DECISIONS.md), con las preguntas que siguen abiertas. Además:
+
+1. CRUD global de mascotas para administradores de plataforma (F-PET-03): no implementado; exige decidir su alcance.
+2. Recomendaciones de compatibilidad y salud estructurada (vacunas, esterilización): no hay reglas documentadas; la salud es texto libre.

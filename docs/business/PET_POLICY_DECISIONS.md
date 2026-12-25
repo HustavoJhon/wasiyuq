@@ -1,15 +1,37 @@
-# Decisiones de negocio pendientes: mascotas
+# Decisiones de negocio: mascotas
 
-**Fecha:** 2026-12-25 · **Estado:** propuesta, **sin decidir**. Nada de lo que se recomienda aquí está aplicado: el comportamiento actual es el del sistema anterior.
+**Fecha:** 2026-12-25 · **Estado:** **confirmadas y aplicadas** en la Fase 4.2 (1B, 2C, 3B y 4C). Decide: responsable del proyecto.
 
-Cada apartado indica qué ocurre hoy, las alternativas y una recomendación. Quien decida puede responder solo con el número y la letra (por ejemplo, «1B»).
+| # | Pregunta | Decisión | Reglas |
+|---|---|---|---|
+| 1 | ¿Quién ve la ficha de una mascota reservada? | **1B** Ficha mínima | BR-PET-06 |
+| 2 | ¿Quién ve la información sanitaria? | **2C** Resumen público y notas internas | BR-PET-07 |
+| 3 | ¿Se puede eliminar una mascota adoptada o en proceso? | **3B** No; se archiva | BR-PET-08, BR-PET-09 |
+| 4 | ¿Cambia la dirección al renombrar? | **4C** Sí, y las anteriores redirigen | BR-PET-10 |
 
-| # | Pregunta | Hoy | Recomendación | ¿Reversible? |
-|---|---|---|---|---|
-| 1 | ¿Quién ve la ficha de una mascota reservada? | Cualquiera con el enlace | **1B** Aviso sin datos de contacto ni detalles | Sí |
-| 2 | ¿Quién ve la información sanitaria? | Todo el mundo | **2C** Resumen público y notas internas | Sí, pero lo ya publicado pudo copiarse |
-| 3 | ¿Se puede eliminar una mascota adoptada o en proceso? | Sí, con confirmación | **3B** Impedirlo y ofrecer archivar | Sí |
-| 4 | ¿Cambia la dirección al renombrar? | Sí, y el enlace anterior deja de funcionar | **4C** Conservar los enlaces antiguos con redirección | Sí |
+## Qué se aplicó
+
+**1B.** El servidor solo entrega de una mascota `withheld` la dirección, el nombre, la especie, el estado y la foto de portada. No entrega organización, contacto, ciudad, historia, salud, raza, edad, otras fotos ni identificador. Las demás fotos responden 404 en su dirección pública; el equipo las ve por otra ruta, con sesión.
+
+**2C.** `healthSummary` es público. Las notas internas tienen ruta y permisos propios: consultar (`pets:view-health-notes`) y modificar (`pets:update-health-notes`). **Los textos que ya existían pasaron a ser internos**: podían contener datos que nadie revisó para publicar. Cada equipo debe completar el resumen público.
+
+**3B.** Una mascota adoptada o con un proceso activo no se elimina. Archivar la retira del público y de las listas, conserva todo y registra quién y cuándo. La archiva y restaura quien tiene `pets:delete`. Una mascota restaurada vuelve **reservada** (o adoptada, si lo estaba): publicarla de nuevo es una decisión expresa del equipo.
+
+> **Dependencia de Adopciones.** Para eliminar hay que demostrar que no existe ningún proceso abierto, y eso solo lo sabrá `modules/adoptions`. Hasta entonces la respuesta es «desconocido» y **ninguna mascota se puede eliminar**, solo archivar. Contrato: `AdoptionProcesses` en `modules/pets/src/application/ports.ts`.
+
+**4C.** Cada dirección usada queda reservada para siempre a su mascota, aunque se archive o elimine. Las anteriores y el identificador permanente (`/mascotas/{id}`, adecuado para QR) responden 301 hacia la actual.
+
+## Preguntas que siguen abiertas
+
+1. ¿Las fichas `in_process` y `adopted` deben seguir completas, con contacto? Hoy sí: la decisión 1B solo trata las reservadas.
+2. ¿Cuánto tiempo se conservan los datos y fotos de mascotas archivadas o eliminadas? Hoy, indefinidamente. Conviene fijarlo con asesoría legal.
+3. Al implementar Adopciones: ¿puede eliminarse una mascota con procesos ya cerrados sin adopción?
+
+---
+
+# Alternativas evaluadas
+
+Se conservan como contexto. «Hoy» describe el comportamiento **anterior** a la Fase 4.2.
 
 ## 1. Fichas de mascotas reservadas (`withheld`)
 
@@ -71,7 +93,3 @@ Cada apartado indica qué ocurre hoy, las alternativas y una recomendación. Qui
 **Recomendación: 4C.** Conviene decidirlo **antes de publicar en producción o de imprimir QR**: los enlaces que se rompan antes no se podrán recuperar, porque las direcciones anteriores no se guardan.
 
 **Coste:** pequeño. Una tabla nueva, una consulta adicional cuando la ficha no aparece y su redirección.
-
-## Qué hacer con este documento
-
-Cuando haya una decisión, anotarla aquí con fecha y responsable, trasladarla a [`BUSINESS_RULES.md`](BUSINESS_RULES.md) y retirar el punto de la lista de [`DOMAIN_MODEL.md`](../domain/DOMAIN_MODEL.md) §8.

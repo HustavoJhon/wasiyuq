@@ -128,3 +128,28 @@ stateDiagram-v2
 - La API solo permite las transiciones manuales. Las de adopción están definidas en `modules/pets/src/domain/status.ts`, pero ningún endpoint las ejecuta: las usará el módulo de Adopciones.
 - El cambio se guarda comparando el estado anterior; si otra persona lo modificó a la vez, responde 409.
 - Pendiente: qué ocurre si se cancela una adopción ya aprobada (`adopted` es terminal por ahora).
+
+### 5.5 Archivo y eliminación de mascotas (Fase 4.2)
+
+Es independiente del estado de publicación.
+
+```mermaid
+stateDiagram-v2
+  [*] --> activa
+  activa --> archivada: archivar (pets:delete)
+  archivada --> activa: restaurar (pets:delete)
+  activa --> eliminada: eliminar (pets:delete)
+  archivada --> eliminada: eliminar (pets:delete)
+  eliminada --> [*]
+```
+
+| Acción | `available` | `withheld` | `in_process` | `adopted` |
+|---|---|---|---|---|
+| Archivar | Sí, pasa a `withheld` | Sí | No (409) | Sí |
+| Restaurar | — | Vuelve `withheld` | — | Vuelve `adopted` |
+| Eliminar, sin procesos | Sí | Sí | No (409) | No (409) |
+| Eliminar, sin poder comprobarlo (**hoy**) | No (409) | No (409) | No (409) | No (409) |
+
+- Con un proceso de adopción activo tampoco se puede archivar ni eliminar.
+- La base impide que una mascota archivada esté `available` o `in_process` (`pets_archived_status`).
+- Archivar y restaurar se pueden repetir sin efecto. Cualquier otro cambio sobre una archivada responde 409.
