@@ -14,6 +14,8 @@ const queryClient = new QueryClient({
       // Repeating the request does not fix a client error (signed out, forbidden, not found).
       retry: (count, error) => !(error instanceof ApiClientError && error.status >= 400 && error.status < 500) && count < 2,
       refetchOnWindowFocus: true,
+      // Moving between pages reuses what was just loaded; every change made here invalidates it explicitly.
+      staleTime: 15_000,
     },
   },
 });
@@ -23,7 +25,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster position="top-center" toastOptions={{ classNames: { toast: "!rounded-2xl !border-border !font-sans !shadow-lift", success: "[&_[data-icon]]:!text-success", error: "[&_[data-icon]]:!text-destructive" } }} />
+      <Toaster containerAriaLabel="Notificaciones" position="top-center" toastOptions={{ classNames: { toast: "!rounded-2xl !border-border !font-sans !shadow-lift", success: "[&_[data-icon]]:!text-success", error: "[&_[data-icon]]:!text-destructive" } }} />
     </QueryClientProvider>
   </StrictMode>,
 );

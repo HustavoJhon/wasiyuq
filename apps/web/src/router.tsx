@@ -1,22 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet, redirect } from "@tanstack/react-router";
+import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/app-shell";
+import { PageMessage } from "./components/page-message";
 import { PublicLayout } from "./components/public-layout";
-import { Alert, AlertDescription } from "./components/ui/alert";
 import { Button } from "./components/ui/button";
 import { errorMessage, isUnauthenticated, meQuery } from "./lib/api";
-import { parseCatalogSearch, parseManagementSearch } from "./lib/pets";
-import { AdminUsersPage } from "./routes/admin-users";
-import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./routes/auth";
-import { HomePage } from "./routes/home";
-import { InvitationPage } from "./routes/invitation";
-import { OrganizationSettingsPage } from "./routes/organization-settings";
-import { OrganizationsPage } from "./routes/organizations";
-import { OrganizationPetsPage } from "./routes/organization-pets";
+import { parseCatalogSearch, parseManagementSearch, publicPetQuery } from "./lib/pets";
 import { PetDetailPage } from "./routes/pet-detail";
-import { EditPetPage, NewPetPage } from "./routes/pet-editor";
 import { PetsCatalogPage } from "./routes/pets-catalog";
-import { ProfilePage } from "./routes/profile";
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -38,23 +29,28 @@ async function requireSession(context: RouterContext, href: string) {
 
 function NotFound() {
   return (
-    <main className="container grid min-h-[60vh] place-items-center">
-      <div className="grid gap-3 text-center">
-        <h1 className="text-2xl font-semibold">Página no encontrada</h1>
-        <Button asChild variant="outline">
-          <Link to="/mascotas">Ver mascotas</Link>
-        </Button>
-      </div>
+    <main className="container">
+      <title>Página no encontrada · WASIYUQ</title>
+      <PageMessage
+        heading="h1"
+        title="Página no encontrada"
+        text="Puede que el enlace esté incompleto o que la página ya no exista."
+        action={
+          <Button asChild>
+            <Link to="/mascotas">Ver mascotas en adopción</Link>
+          </Button>
+        }
+      />
     </main>
   );
 }
 
+/** Also shown when a page's code cannot be downloaded (no connection, or a new version was just published). */
 function RouteError({ error }: { error: unknown }) {
   return (
-    <main className="container py-10">
-      <Alert variant="destructive">
-        <AlertDescription>{errorMessage(error)}</AlertDescription>
-      </Alert>
+    <main className="container">
+      <title>Algo salió mal · WASIYUQ</title>
+      <PageMessage alert heading="h1" title="No pudimos abrir esta página" text={errorMessage(error)} action={<Button onClick={() => window.location.reload()}>Reintentar</Button>} />
     </main>
   );
 }
@@ -70,32 +66,39 @@ const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", bef
 /** Anonymous pages. Paths kept from the legacy site (docs/technical/API_CATALOG.md). */
 const publicRoute = createRoute({ getParentRoute: () => rootRoute, id: "public", component: PublicLayout });
 const catalogRoute = createRoute({ getParentRoute: () => publicRoute, path: "/mascotas", validateSearch: parseCatalogSearch, component: PetsCatalogPage });
-const petDetailRoute = createRoute({ getParentRoute: () => publicRoute, path: "/mascotas/$slug", component: PetDetailPage });
+const petDetailRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/mascotas/$slug",
+  // Not awaited: hovering a link warms the cache, and the page draws itself from the catalog data meanwhile.
+  loader: ({ context, params }) => void context.queryClient.prefetchQuery(publicPetQuery(params.slug)),
+  component: PetDetailPage,
+});
 
+// Visitors only download the catalog. Everything below loads on demand, or as soon as a link to it is hovered.
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   validateSearch: (s: Record<string, unknown>): { redirect?: string; reset?: string; error?: string } => ({ redirect: str(s.redirect), reset: str(s.reset), error: str(s.error) }),
-  component: LoginPage,
+  component: lazyRouteComponent(() => import("./routes/auth"), "LoginPage"),
 });
 const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/register",
   validateSearch: (s: Record<string, unknown>): { redirect?: string } => ({ redirect: str(s.redirect) }),
-  component: RegisterPage,
+  component: lazyRouteComponent(() => import("./routes/auth"), "RegisterPage"),
 });
-const forgotRoute = createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password", component: ForgotPasswordPage });
+const forgotRoute = createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password", component: lazyRouteComponent(() => import("./routes/auth"), "ForgotPasswordPage") });
 const resetRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/reset-password",
   validateSearch: (s: Record<string, unknown>): { token?: string; error?: string } => ({ token: str(s.token), error: str(s.error) }),
-  component: ResetPasswordPage,
+  component: lazyRouteComponent(() => import("./routes/auth"), "ResetPasswordPage"),
 });
 const invitationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invitations/$token",
   beforeLoad: ({ context, location }) => requireSession(context, location.href),
-  component: InvitationPage,
+  component: lazyRouteComponent(() => import("./routes/invitation"), "InvitationPage"),
 });
 
 const appRoute = createRoute({
@@ -105,18 +108,18 @@ const appRoute = createRoute({
   beforeLoad: ({ context, location }) => requireSession(context, location.href),
   component: AppShell,
 });
-const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: HomePage });
-const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "/profile", component: ProfilePage });
-const organizationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations", component: OrganizationsPage });
-const organizationRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId", component: OrganizationSettingsPage });
+const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: lazyRouteComponent(() => import("./routes/home"), "HomePage") });
+const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "/profile", component: lazyRouteComponent(() => import("./routes/profile"), "ProfilePage") });
+const organizationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations", component: lazyRouteComponent(() => import("./routes/organizations"), "OrganizationsPage") });
+const organizationRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId", component: lazyRouteComponent(() => import("./routes/organization-settings"), "OrganizationSettingsPage") });
 const organizationPetsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/organizations/$orgId/pets",
   validateSearch: parseManagementSearch,
-  component: OrganizationPetsPage,
+  component: lazyRouteComponent(() => import("./routes/organization-pets"), "OrganizationPetsPage"),
 });
-const newPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/new", component: NewPetPage });
-const editPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/$petId", component: EditPetPage });
+const newPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/new", component: lazyRouteComponent(() => import("./routes/pet-editor"), "NewPetPage") });
+const editPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/$petId", component: lazyRouteComponent(() => import("./routes/pet-editor"), "EditPetPage") });
 const adminUsersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/users",
@@ -124,7 +127,7 @@ const adminUsersRoute = createRoute({
     const me = await requireSession(context, location.href);
     if (me.user.platformRole !== "platform_admin") throw redirect({ to: "/app" });
   },
-  component: AdminUsersPage,
+  component: lazyRouteComponent(() => import("./routes/admin-users"), "AdminUsersPage"),
 });
 
 const routeTree = rootRoute.addChildren([
