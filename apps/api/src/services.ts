@@ -1,4 +1,5 @@
 import type { DatabaseHandle } from "@wasiyuq/db";
+import { AdoptionService, DrizzleAdoptionRepository, openAdoptions } from "@wasiyuq/module-adoptions";
 import {
   createAuthentication,
   createEmailSender,
@@ -11,8 +12,9 @@ import {
   type EmailSender,
 } from "@wasiyuq/module-identity";
 import { DrizzleOrganizationRepository, OrganizationService } from "@wasiyuq/module-organizations";
-import { BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
+import { BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetAdoptionGateway, PetService } from "@wasiyuq/module-pets";
 import { organizationRoleLabels } from "@wasiyuq/validation";
+import { adoptionEmails } from "./adoption-notices";
 import type { ApiServices } from "./http/context";
 import { safeErrorMeta } from "./http/errors";
 import { log } from "./logger";
@@ -37,7 +39,7 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
     log: (level, message, meta) => log(level, message, meta),
   });
 
-  const organizations = new OrganizationService(new DrizzleOrganizationRepository(database.db), {
+  const organizations = new OrganizationService(new DrizzleOrganizationRepository(database.db, openAdoptions), {
     sendInvitation({ email: to, organizationName, role, token }) {
       const url = `${config.webAppUrl}/invitations/${encodeURIComponent(token)}`;
       // Background delivery: the invitation exists either way; failures are logged (without the link) and the
@@ -56,10 +58,29 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
   });
 
   const pets = new PetService(
-    new DrizzlePetRepository(database.db),
+    new DrizzlePetRepository(database.db, openAdoptions),
     new LocalImageStorage(overrides.mediaRoot ?? loadMediaRoot(process.env)),
     new BunImageResizer(),
     organizations,
+    (message, error) => log("warn", message, safeErrorMeta(error)),
+  );
+
+  const users = new DrizzleUserRepository(database.db);
+  const adoptions = new AdoptionService(
+    new DrizzleAdoptionRepository(database.db, new PetAdoptionGateway()),
+    pets,
+    organizations,
+    {
+      async notify(notice) {
+        const messages = await adoptionEmails(notice, {
+          webAppUrl: config.webAppUrl,
+          applicant: (userId) => users.findById(userId),
+          deciders: (organizationId) => organizations.membersWith(organizationId, "adoptions:update-status"),
+          publisher: async (adoptionId, applicantId) => (await adoptions.getMine(applicantId, adoptionId)).pet.publisher,
+        });
+        for (const message of messages) email.dispatch(message);
+      },
+    },
     (message, error) => log("warn", message, safeErrorMeta(error)),
   );
 
@@ -67,7 +88,8 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
     auth,
     organizations,
     pets,
-    identity: new IdentityService(new DrizzleUserRepository(database.db), new DrizzleSessionRepository(database.db)),
+    adoptions,
+    identity: new IdentityService(users, new DrizzleSessionRepository(database.db)),
     email,
     trustedOrigins: config.trustedOrigins,
     providers: { emailPassword: true, google: Boolean(config.google) },

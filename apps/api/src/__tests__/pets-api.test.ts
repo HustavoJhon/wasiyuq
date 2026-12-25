@@ -132,8 +132,6 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const listing = organizationPetsResponseSchema.parse(await (await request(`${org.pets}?status=withheld`, { cookie: org.cookie })).json());
     expect(listing).toMatchObject({ pets: [{ id: pet.id }], statusCounts: { withheld: 1, available: 0 } });
 
-    // Nobody can tell yet whether a pet has adoption processes, so nobody can delete one.
-    expect(await codeOf(await request(`${org.pets}/${pet.id}`, { method: "DELETE", cookie: org.cookie }))).toBe("409 CONFLICT");
     const archived = petSchema.parse((await (await request(`${org.pets}/${pet.id}/archive`, { method: "POST", cookie: org.cookie })).json()).pet);
     expect(archived).toMatchObject({ status: "withheld", archive: { by: "Usuario" } });
     expect(await codeOf(await request(`/api/v1/public/pets/${pet.slug}`))).toBe("404 NOT_FOUND");
@@ -205,9 +203,9 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const org = await newOrg();
     const pet = await newPet(org);
     const expected: Record<Exclude<OrganizationRole, "owner">, [view: number, create: number, update: number, status: number, archive: number, restore: number, remove: number]> = {
-      admin: [200, 201, 200, 200, 200, 200, 409],
-      organization_manager: [200, 201, 200, 200, 200, 200, 409],
-      pet_manager: [200, 201, 200, 200, 200, 200, 409],
+      admin: [200, 201, 200, 200, 200, 200, 204],
+      organization_manager: [200, 201, 200, 200, 200, 200, 204],
+      pet_manager: [200, 201, 200, 200, 200, 200, 204],
       adoptions_coordinator: [200, 403, 403, 403, 403, 403, 403],
       member: [200, 403, 403, 403, 403, 403, 403],
       viewer: [200, 403, 403, 403, 403, 403, 403],
@@ -223,7 +221,6 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
         (await request(`${org.pets}/${pet.id}/status`, { method: "PUT", cookie, body: { status: "available" } })).status,
         (await request(`${org.pets}/${disposable.id}/archive`, { method: "POST", cookie })).status,
         (await request(`${org.pets}/${disposable.id}/restore`, { method: "POST", cookie })).status,
-        // Allowed by the role, refused by the rule: there is no adoptions module to ask yet.
         (await request(`${org.pets}/${disposable.id}`, { method: "DELETE", cookie })).status,
       ];
       expect([role, actual]).toEqual([role, statuses]);

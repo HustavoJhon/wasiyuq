@@ -1,12 +1,18 @@
+import type { Adoption, AdoptionEvent, Applicant, PetSummary } from "@wasiyuq/module-adoptions";
 import type { IdentityUser, SessionRecord } from "@wasiyuq/module-identity";
 import type { InvitationView, MemberRecord, OrganizationRecord } from "@wasiyuq/module-organizations";
 import type { Pet, PetImage, PublicPet as PublishedPetPage, PublishedPet, ReservedPet } from "@wasiyuq/module-pets";
 import type {
   AdminUser,
+  AdoptionAnswers,
   CurrentUser,
   Invitation,
   Member,
+  MyAdoption,
+  MyAdoptionDetail,
   Organization,
+  OrganizationAdoption,
+  OrganizationAdoptionDetail,
   Pagination,
   Pet as PetDto,
   PetImage as PetImageDto,
@@ -138,3 +144,37 @@ export const toPublicPetPage = (pet: PublishedPetPage | ReservedPet): PublicPetP
   pet.status === "withheld"
     ? { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.cover && toPublicImage(pet.cover) }
     : { ...petCore(pet), status: pet.status, ...petDetails(pet), images: pet.images.map(toPublicImage), publisher: pet.publisher };
+
+type WithPet = Adoption & { pet: PetSummary<PetImage> };
+const adoptionCore = ({ id, status, closure, pet, createdAt, updatedAt }: WithPet, cover: PetImageDto | null) => ({
+  id,
+  status,
+  closure,
+  pet: { id: pet.id, name: pet.name, slug: pet.slug, species: pet.species, cover },
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString(),
+});
+
+/** Applicants see the pet as the public does: no photo once its page is gone. */
+export const toMyAdoption = (adoption: WithPet): MyAdoption => ({
+  ...adoptionCore(adoption, adoption.pet.published && adoption.pet.cover ? toPublicImage(adoption.pet.cover) : null),
+  petPublished: adoption.pet.published,
+  publisher: adoption.pet.publisher,
+});
+export const toMyAdoptionDetail = (adoption: WithPet & { answers: AdoptionAnswers }): MyAdoptionDetail => ({ ...toMyAdoption(adoption), answers: adoption.answers });
+
+const teamCore = (adoption: WithPet) => adoptionCore(adoption, adoption.pet.cover && toPetImage(adoption.pet, adoption.pet.cover));
+/** The list only needs a name; contact details stay in the detail, which has its own permission. */
+export const toOrganizationAdoption = (adoption: WithPet & { applicant: Applicant | null }): OrganizationAdoption => ({
+  ...teamCore(adoption),
+  applicant: adoption.applicant && { name: adoption.applicant.name },
+});
+export const toOrganizationAdoptionDetail = (
+  adoption: WithPet & { answers: AdoptionAnswers; applicant: Applicant; history: AdoptionEvent[]; onHold: boolean },
+): OrganizationAdoptionDetail => ({
+  ...teamCore(adoption),
+  applicant: { name: adoption.applicant.name, email: adoption.applicant.email, whatsapp: adoption.applicant.whatsapp },
+  answers: adoption.answers,
+  history: adoption.history.map(({ action, by, note, at }) => ({ action, by, note, at: at.toISOString() })),
+  onHold: adoption.onHold,
+});
