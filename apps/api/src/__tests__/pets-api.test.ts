@@ -82,7 +82,7 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const [row] = await handle.db.update(users).set({ emailVerified: verified }).where(eq(users.email, email)).returning();
     const signIn = await request("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
     const cookie = signIn.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-    return { id: row!.id, cookie };
+    return { id: row.id, cookie };
   }
   async function newOrg() {
     const owner = await newUser();

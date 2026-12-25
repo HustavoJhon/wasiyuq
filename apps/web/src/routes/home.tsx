@@ -10,7 +10,7 @@ import { visibleModules } from "../lib/navigation";
 import { organizationPetsQuery } from "../lib/pets";
 
 export function HomePage() {
-  const search = useSearch({ strict: false }) as { verified?: string };
+  const search = useSearch({ strict: false });
   const { data: me } = useQuery(meQuery);
   const active = me?.memberships.find((m) => m.isActive);
   const { data: detail } = useQuery({

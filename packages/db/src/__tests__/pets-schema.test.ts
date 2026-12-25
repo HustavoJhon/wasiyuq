@@ -40,7 +40,7 @@ describe.skipIf(!testConfig)("pets schema", () => {
     await runMigrations(testConfig as DatabaseConfig);
     handle = createDatabase(testConfig as DatabaseConfig);
     const [org] = await handle.db.insert(organizations).values({ name: "Org", slug: unique("org") }).returning();
-    organizationId = org!.id;
+    organizationId = org.id;
   });
   afterAll(async () => handle?.close());
 
@@ -49,7 +49,7 @@ describe.skipIf(!testConfig)("pets schema", () => {
       .insert(pets)
       .values({ organizationId, name: "Luna", slug: unique("luna"), species: "dog", size: "small", ...overrides })
       .returning();
-    return row!;
+    return row;
   };
 
   test("defaults to available and keeps optional data null", async () => {

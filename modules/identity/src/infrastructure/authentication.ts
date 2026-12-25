@@ -97,22 +97,26 @@ export function createAuthentication(db: Database, config: AuthConfig, outbox: E
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
       // Emails go to the background outbox: responses never wait for (or reveal) delivery.
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: ({ user, url }) => {
         outbox.dispatch(emailTemplates.passwordReset(user.email, user.name, url));
+        return Promise.resolve();
       },
-      onPasswordReset: async ({ user }) => {
+      onPasswordReset: ({ user }) => {
         outbox.dispatch(emailTemplates.passwordChanged(user.email, user.name, loginUrl));
+        return Promise.resolve();
       },
-      onExistingUserSignUp: async ({ user }) => {
+      onExistingUserSignUp: ({ user }) => {
         outbox.dispatch(emailTemplates.accountExists(user.email, user.name, loginUrl));
+        return Promise.resolve();
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
       expiresIn: ONE_DAY,
-      sendVerificationEmail: async ({ user, url }) => {
+      sendVerificationEmail: ({ user, url }) => {
         outbox.dispatch(emailTemplates.verification(user.email, user.name, url));
+        return Promise.resolve();
       },
     },
     verification: { storeIdentifier: "hashed" },
@@ -166,13 +170,14 @@ export function createAuthentication(db: Database, config: AuthConfig, outbox: E
     databaseHooks: {
       user: {
         create: {
-          after: async (user) => {
+          after: (user) => {
             // Background: the sign-up response must not wait for extra work that only new accounts trigger
             // (timing would reveal whether the email was new). The hook is idempotent and race-safe, and the
             // personal organization is re-ensured on the next /me request if it has not finished or failed.
             void Promise.resolve()
               .then(() => hooks.onUserCreated?.({ id: user.id, name: user.name, email: user.email }))
               .catch((error) => log("error", "post sign-up hook failed", { userId: user.id, errorType: describeArgument(error) }));
+            return Promise.resolve();
           },
         },
       },
@@ -217,8 +222,8 @@ export function createAuthentication(db: Database, config: AuthConfig, outbox: E
           email: u.email,
           emailVerified: u.emailVerified,
           image: u.image ?? null,
-          dni: (u.dni as string | null | undefined) ?? null,
-          whatsapp: (u.whatsapp as string | null | undefined) ?? null,
+          dni: typeof u.dni === "string" ? u.dni : null,
+          whatsapp: typeof u.whatsapp === "string" ? u.whatsapp : null,
           platformRole: ((u.platformRole as string | undefined) ?? "user") as PlatformRole,
           status: "active" satisfies AccountStatus,
           createdAt: new Date(u.createdAt),

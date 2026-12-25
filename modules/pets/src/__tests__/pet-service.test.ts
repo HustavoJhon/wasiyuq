@@ -80,7 +80,7 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
 
   const newOrg = async (values: Partial<typeof organizations.$inferInsert> = {}) => {
     const [row] = await handle.db.insert(organizations).values({ name: "Refugio", slug: `pets-${run}-${++seq}`, ...values }).returning();
-    return row!.id;
+    return row.id;
   };
   const member = (organizationId: string, permissions = all) => {
     const userId = crypto.randomUUID();
@@ -108,7 +108,7 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect(await failure(service.getPublished(created.slug))).toBe("NOT_FOUND");
     expect(await failure(service.remove(user, org, created.id))).toBe("NOT_FOUND");
     const [row] = await handle.db.select().from(pets).where(eq(pets.id, created.id));
-    expect(row!.deletedAt).toBeInstanceOf(Date);
+    expect(row.deletedAt).toBeInstanceOf(Date);
   });
 
   test("slugs: derived from the name, unique across organizations and deleted pets, regenerated on rename", async () => {
@@ -292,11 +292,11 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect((await service.searchCatalog({ ...page, search: pet.name })).total).toBe(0);
 
     const [person] = await handle.db.insert(users).values({ name: "Ana Quispe", email: `pets-${run}@example.test` }).returning();
-    const personal = await newOrg({ kind: "personal", personalOwnerId: person!.id, name: "Ana Quispe (personal)", phone: "+51999999999", city: "Cusco" });
+    const personal = await newOrg({ kind: "personal", personalOwnerId: person.id, name: "Ana Quispe (personal)", phone: "+51999999999", city: "Cusco" });
     const own = await service.create(member(personal), personal, input());
     const expected = { kind: "personal", name: "Particular", city: "Cusco", region: null, bio: null, website: null, phone: null } as const;
     expect((await service.getPublished(own.slug)).publisher).toEqual(expected);
-    expect((await service.searchCatalog({ ...page, search: own.name })).pets[0]!.publisher).toEqual(expected);
+    expect((await service.searchCatalog({ ...page, search: own.name })).pets[0].publisher).toEqual(expected);
   });
 });
 

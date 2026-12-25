@@ -17,7 +17,7 @@ async function createOrganization(page: Page, name: string): Promise<string> {
   await page.getByRole("link", { name: "Mascotas", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Mascotas", exact: true })).toBeVisible();
   await expect(page.getByText(name).last()).toBeVisible();
-  return new URL(page.url()).pathname.split("/")[3]!;
+  return new URL(page.url()).pathname.split("/")[3];
 }
 
 async function createPet(page: Page, name: string, photos: string[] = []) {

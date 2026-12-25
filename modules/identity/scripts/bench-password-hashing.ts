@@ -31,9 +31,10 @@ async function measure(label: string, n: number, work: (i: number) => Promise<un
   );
 }
 
-const syncHash = async (i: number) => {
+const syncHash = (i: number) => {
   // Same parameters, synchronous API: runs on the event loop.
   scryptSync(`password-${i}`, randomBytes(16).toString("hex"), SCRYPT_PARAMS.dkLen, { ...SCRYPT_PARAMS, maxmem: 128 * SCRYPT_PARAMS.N * SCRYPT_PARAMS.r * 2 });
+  return Promise.resolve();
 };
 
 const hasher = createPasswordHasher();

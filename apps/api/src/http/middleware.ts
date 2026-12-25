@@ -71,7 +71,7 @@ export const requireVerifiedEmail: MiddlewareHandler<AppEnv> = async (c, next) =
   await next();
 };
 
-export function currentAuth(c: Context<AppEnv>): AuthState {
+export function currentAuth(c: { get: (key: "auth") => AuthState | undefined }): AuthState {
   const auth = c.get("auth");
   if (!auth) throw httpError.unauthenticated();
   return auth;

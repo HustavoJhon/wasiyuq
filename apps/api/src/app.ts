@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { checkDatabaseHealth, describeDatabase, type DatabaseHandle } from "@wasiyuq/db";
@@ -87,11 +87,17 @@ export function createApp(options: AppOptions) {
 
     const v1 = new Hono<AppEnv>();
     // Bounded request bodies (defence in depth against oversized payloads reaching validation).
-    const limitBody = (maxSize: number, message: string) =>
-      bodyLimit({ maxSize, onError: (c) => errorResponse(c, new HttpError("PAYLOAD_TOO_LARGE", message)) });
+    const limitBody = (maxSize: number, message: string): MiddlewareHandler =>
+      bodyLimit({
+        maxSize,
+        onError: () => {
+          throw new HttpError("PAYLOAD_TOO_LARGE", message);
+        },
+      });
     const jsonLimit = limitBody(64 * 1024, "La solicitud es demasiado grande");
     const imageLimit = limitBody(PET_IMAGE_MAX_BYTES, "La foto supera los 5 MB");
-    v1.use("*", (c, next) => (c.req.method === "POST" && PET_IMAGE_UPLOAD.test(c.req.path) ? imageLimit : jsonLimit)(c, next));
+    const sizeLimit: MiddlewareHandler = (c, next) => (c.req.method === "POST" && PET_IMAGE_UPLOAD.test(c.req.path) ? imageLimit : jsonLimit)(c, next);
+    v1.use("*", sizeLimit);
     v1.use("*", originGuard(services));
     v1.use("*", requireAuth(services));
     v1.use("*", rateLimit({ windowMs: 60_000, max: 120, key: (c) => c.get("auth")?.user.id ?? null }));

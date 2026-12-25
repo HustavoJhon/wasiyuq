@@ -81,7 +81,9 @@ export function NewPetPage() {
 
   // Release the previews when leaving the page.
   const previews = useRef(queue);
-  previews.current = queue;
+  useEffect(() => {
+    previews.current = queue;
+  }, [queue]);
   useEffect(() => () => previews.current.forEach((photo) => URL.revokeObjectURL(photo.url)), []);
 
   const addPhotos = async (files: File[]) => {

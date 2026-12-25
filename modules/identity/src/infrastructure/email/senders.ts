@@ -5,10 +5,11 @@ import type { EmailMessage, EmailSender } from "../../domain/ports";
  * verification/reset links locally. Refused in production by the auth configuration.
  */
 export class ConsoleEmailSender implements EmailSender {
-  async send(message: EmailMessage): Promise<void> {
+  send(message: EmailMessage): Promise<void> {
     console.log(
       ["", "──────── email (dev transport) ────────", `To: ${message.to}`, `Subject: ${message.subject}`, "", message.text, "───────────────────────────────────────", ""].join("\n"),
     );
+    return Promise.resolve();
   }
 }
 
@@ -16,8 +17,9 @@ export class ConsoleEmailSender implements EmailSender {
 export class MemoryEmailSender implements EmailSender {
   readonly messages: EmailMessage[] = [];
 
-  async send(message: EmailMessage): Promise<void> {
+  send(message: EmailMessage): Promise<void> {
     this.messages.push(message);
+    return Promise.resolve();
   }
 
   /** Latest message for a recipient and kind, if any. */

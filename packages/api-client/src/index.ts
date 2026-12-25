@@ -85,7 +85,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
         credentials: "same-origin",
         // Files are sent as they are; everything else is JSON.
         headers: body === undefined ? undefined : { "content-type": body instanceof Blob ? body.type || "application/octet-stream" : "application/json" },
-        body: body === undefined || body instanceof Blob ? (body as Blob | undefined) : JSON.stringify(body),
+        body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
       });
     } catch {
       throw new ApiClientError(0, "INTERNAL_ERROR", "No se pudo conectar con el servidor");

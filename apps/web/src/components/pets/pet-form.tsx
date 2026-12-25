@@ -18,7 +18,7 @@ import { Label } from "../ui/label";
 export type PetFormValues = Omit<CreatePetRequest, "status" | "slug">;
 
 const fields = createPetRequestSchema.omit({ status: true, slug: true });
-const optional = (value: FormDataEntryValue | null) => String(value ?? "").trim() || null;
+const optional = (value: FormDataEntryValue | null) => (typeof value === "string" ? value.trim() : "") || null;
 const wholeNumber = (value: FormDataEntryValue | null) => (optional(value) === null ? null : Number(value));
 
 export function readPetForm(form: HTMLFormElement) {
@@ -80,7 +80,7 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, onEdit, onInvali
     };
     setInvalid(found);
     onInvalid?.(Object.keys(found).length);
-    const first = form.elements.namedItem(Object.keys(found)[0]!);
+    const first = form.elements.namedItem(Object.keys(found)[0]);
     (first instanceof RadioNodeList ? (first[0] as HTMLElement) : (first as HTMLElement | null))?.focus();
   };
 

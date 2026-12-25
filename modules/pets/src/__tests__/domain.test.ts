@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PET_MAX_IMAGES, petStatuses, type PetStatus } from "@wasiyuq/validation";
+import { PET_MAX_IMAGES, petStatuses } from "@wasiyuq/validation";
 import { PetError } from "../domain/errors";
 import { assertCanAddImage, assertSameImages, normalizeAge } from "../domain/pet";
 import { assertTransition, canTransition, type TransitionTrigger } from "../domain/status";
@@ -27,7 +27,7 @@ describe("pet status machine", () => {
   });
 
   test("adopted is terminal and invalid transitions explain themselves", () => {
-    for (const to of petStatuses) for (const trigger of ["manual", "adoption"] as const) expect(canTransition("adopted", to as PetStatus, trigger)).toBe(false);
+    for (const to of petStatuses) for (const trigger of ["manual", "adoption"] as const) expect(canTransition("adopted", to, trigger)).toBe(false);
     expect(reasonOf(() => assertTransition("adopted", "available", "manual"))).toBe("CONFLICT:invalid_transition:adopted->available");
   });
 });

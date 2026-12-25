@@ -8,6 +8,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { api, errorMessage, fieldErrors, meQuery } from "../lib/api";
+import { formText } from "../lib/utils";
 
 export function OrganizationsPage() {
   const queryClient = useQueryClient();
@@ -25,7 +26,7 @@ export function OrganizationsPage() {
 
   const onCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    create.mutate(String(new FormData(event.currentTarget).get("name") ?? ""));
+    create.mutate(formText(new FormData(event.currentTarget), "name"));
   };
   const errors = fieldErrors(create.error);
 

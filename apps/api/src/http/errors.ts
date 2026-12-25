@@ -4,6 +4,7 @@ import { OrganizationError } from "@wasiyuq/module-organizations";
 import { PetError } from "@wasiyuq/module-pets";
 import type { ApiErrorCode } from "@wasiyuq/validation";
 import { log } from "../logger";
+import type { AppEnv } from "./context";
 
 const statusByCode: Record<ApiErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -38,7 +39,7 @@ export const httpError = {
   notFound: (message = "Recurso no encontrado") => new HttpError("NOT_FOUND", message),
 };
 
-export function errorResponse(c: Context, error: unknown) {
+export function errorResponse(c: Context<AppEnv>, error: unknown) {
   let code: ApiErrorCode = "INTERNAL_ERROR";
   let message = "Ocurrió un error inesperado";
   let issues: { path: string; message: string }[] | undefined;

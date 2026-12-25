@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { IdentityError } from "../domain/errors";
 import { assertCanAuthenticate, assertCanChangeStatus, assertPlatformAdmin, isPlatformAdmin } from "../domain/user";
-import { AuthConfigError, loadAuthConfig, resolveClientIp } from "../infrastructure/auth-config";
+import type { AuthConfigError} from "../infrastructure/auth-config";
+import { loadAuthConfig, resolveClientIp } from "../infrastructure/auth-config";
 import { emailTemplates } from "../infrastructure/email/templates";
 
 const reason = (fn: () => unknown) => {

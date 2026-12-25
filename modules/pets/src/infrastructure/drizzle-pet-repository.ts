@@ -106,7 +106,7 @@ export class DrizzlePetRepository implements PetRepository {
 
   async create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }) {
     const [row] = await translateSlugClash(this.db.insert(pets).values(input).returning());
-    return toPet(row!, []);
+    return toPet(row, []);
   }
 
   async find(organizationId: string, petId: string) {
@@ -127,7 +127,7 @@ export class DrizzlePetRepository implements PetRepository {
       this.db.select({ total: count() }).from(pets).where(where),
     ]);
     const images = await this.imagesOf(rows.map((row) => row.id));
-    return { pets: rows.map((row) => toPet(row, images.get(row.id)!)), total: totals!.total };
+    return { pets: rows.map((row) => toPet(row, images.get(row.id)!)), total: totals.total };
   }
 
   async countByStatus(organizationId: string) {
@@ -168,9 +168,9 @@ export class DrizzlePetRepository implements PetRepository {
         .select({ total: count(), last: sql<number>`coalesce(max(${petImages.position}), -1)`.mapWith(Number) })
         .from(petImages)
         .where(eq(petImages.petId, petId));
-      guard(current!.total);
-      const [row] = await tx.insert(petImages).values({ ...image, petId, position: current!.last + 1 }).returning();
-      return toImage(row!);
+      guard(current.total);
+      const [row] = await tx.insert(petImages).values({ ...image, petId, position: current.last + 1 }).returning();
+      return toImage(row);
     });
   }
 
@@ -213,7 +213,7 @@ export class DrizzlePetRepository implements PetRepository {
       this.db.select({ total: count() }).from(pets).innerJoin(organizations, eq(organizations.id, pets.organizationId)).where(where),
     ]);
     const images = await this.imagesOf(rows.map((row) => row.pet.id));
-    return { pets: rows.map((row) => toPublished(row, images.get(row.pet.id)!)), total: totals!.total };
+    return { pets: rows.map((row) => toPublished(row, images.get(row.pet.id)!)), total: totals.total };
   }
 
   async countCatalogBySpecies(filters: Omit<CatalogFilters, "species">) {
