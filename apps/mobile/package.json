@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "echo 'mobile: expo workspace prepared (not implemented)'",
     "build": "echo 'build:mobile ok'",
-    "lint": "echo 'lint:mobile ok'",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "echo 'typecheck:mobile ok'",
     "test": "echo 'test:mobile ok'",
     "format": "echo 'format:mobile ok'"

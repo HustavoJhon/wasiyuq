@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && NODE_ENV=production vite build",
     "preview": "vite preview",
-    "lint": "echo 'lint:web ok'",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test --preload ./src/test/setup.ts ./src",
     "format": "echo 'format:web ok'",
