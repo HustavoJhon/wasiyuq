@@ -1,4 +1,4 @@
-import type { ManualPetStatus, OrganizationRole, PetStatus } from "@wasiyuq/validation";
+import type { AdoptionAnswers, ManualPetStatus, OrganizationRole, PetStatus } from "@wasiyuq/validation";
 import type { PetInput } from "@wasiyuq/module-pets";
 
 /** Fictional demo data. Accounts use the reserved `.test` domain and phone numbers that cannot exist. */
@@ -26,6 +26,69 @@ export const demoAccounts: DemoAccount[] = [
   { name: "Demo Particular", email: "particular@demo.wasiyuq.test" },
   { name: "Demo Gestor", email: "gestor@demo.wasiyuq.test", memberOf: { organization: SAN_ROQUE, role: "pet_manager" } },
   { name: "Demo Lector", email: "lector@demo.wasiyuq.test", memberOf: { organization: SAN_ROQUE, role: "viewer" } },
+];
+
+/**
+ * Applications sent through the real use case, all to pets of San Roque. Pets that already left the catalog get their
+ * adoption recorded directly, since nobody can apply to them any more.
+ */
+export interface DemoApplication {
+  applicant: string;
+  pet: string;
+  answers: AdoptionAnswers;
+}
+export const demoApplications: DemoApplication[] = [
+  {
+    applicant: "particular@demo.wasiyuq.test",
+    pet: "Kusi",
+    answers: {
+      motivation: "Vivo con mi hermana en una casa tranquila y hace un año despedimos a nuestra perrita, que nos acompañó catorce años. Nos sentimos listas para darle un hogar a otra compañera, con tiempo para pasearla cada mañana.",
+      whyThisPet: "Su mirada y que se lleve bien con otros perros.",
+      experienceWithPets: true,
+      housingType: "house",
+      housingOwnership: "own",
+      hasYard: true,
+      familyComposition: "Mi hermana y yo, las dos adultas.",
+      hasChildren: false,
+      otherPets: "Una gata de seis años, acostumbrada a los perros.",
+      hoursAlone: 4,
+      veterinaryPlan: "Tenemos veterinario de confianza a dos cuadras y un ahorro mensual para vacunas y emergencias.",
+    },
+  },
+  {
+    applicant: "valle@demo.wasiyuq.test",
+    pet: "Kusi",
+    answers: {
+      motivation: "Mi familia y yo queremos sumar una compañera a nuestras caminatas de fin de semana. Trabajo desde casa casi todos los días y podemos dedicarle tiempo, juego y paciencia mientras se adapta a su nuevo hogar.",
+      whyThisPet: null,
+      experienceWithPets: false,
+      housingType: "apartment",
+      housingOwnership: "rent",
+      hasYard: false,
+      familyComposition: "Pareja con un hijo de ocho años.",
+      hasChildren: true,
+      otherPets: null,
+      hoursAlone: 2,
+      veterinaryPlan: null,
+    },
+  },
+  {
+    applicant: "valle@demo.wasiyuq.test",
+    pet: "Tigre",
+    answers: {
+      motivation: "Buscamos un gato adulto e independiente que disfrute de la compañía por las noches. Tenemos ventanas protegidas, rascadores y mucha paciencia para que se acostumbre a la casa a su propio ritmo.",
+      whyThisPet: "Que sea cariñoso de noche.",
+      experienceWithPets: true,
+      housingType: "apartment",
+      housingOwnership: "rent",
+      hasYard: false,
+      familyComposition: "Pareja con un hijo de ocho años.",
+      hasChildren: true,
+      otherPets: null,
+      hoursAlone: 3,
+      veterinaryPlan: "Control anual y vacunas al día.",
+    },
+  },
 ];
 
 export const demoOrganizations: DemoOrganization[] = [
