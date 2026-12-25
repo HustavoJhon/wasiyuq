@@ -47,6 +47,8 @@ Este directorio contiene el expediente técnico y funcional generado a partir de
 
 > **Fase 4 (2026-12-25):** mascotas implementadas (catálogo público, ficha, gestión por organización, fotos) y nuevo sistema visual. Adopciones y seguimientos siguen pendientes. Ver [API_PETS_CONTRACT.md](technical/API_PETS_CONTRACT.md) y [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §18.
 
+> **Fase 4.1 (2026-12-25):** refinamiento de la experiencia de mascotas (fotos adaptadas, navegación continua, accesibilidad comprobada en E2E). Hay cuatro decisiones de negocio por tomar: [PET_POLICY_DECISIONS.md](business/PET_POLICY_DECISIONS.md). Ver [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §19.
+
 ## Índice rápido
 
 - [Auditoría del repositorio](development/REPOSITORY_AUDIT.md)

@@ -131,4 +131,14 @@
 4. Alcance MVP móvil y prioridades de flujos.
 5. Política de retención/migración de archivos y documentos (actas/fotos).
 6. Tratamiento de stored procedures: reemplazo total vs vistas/consultas equivalentes documentadas.
-7. Modelo definitivo de roles de negocio (conciliación README vs implementación). 
+7. Modelo definitivo de roles de negocio (conciliación README vs implementación).
+
+---
+
+## ADR-017 — Copias pequeñas de las fotos (Fase 4.1)
+
+**Decisión:** la API genera copias WebP de 160, 480 y 960 px con `Bun.Image`, bajo demanda, y las guarda junto a la original. La web las elige con `srcset`/`sizes`.
+
+**Motivo:** el catálogo descargaba 2 MB para 12 fotos y la lista de gestión 2,2 MB para miniaturas de 64 px. `Bun.Image` viene con el runtime: no añade dependencias nativas (alternativa descartada: `sharp`).
+
+**Consecuencias:** exige Bun 1.3.14 o posterior; anchos cerrados para que nadie llene el disco; como máximo dos conversiones a la vez por proceso. Detrás del puerto `PetImageResizer`, por si más adelante lo asume una CDN.
