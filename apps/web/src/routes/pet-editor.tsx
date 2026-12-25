@@ -435,6 +435,7 @@ function ArchivePet({ orgId, pet, onArchived }: { orgId: string; pet: Pet; onArc
         title={`¿Archivar a ${pet.name}?`}
         description="Su ficha pública y sus fotos dejarán de verse, también para quien tenga el enlace. Se conserva todo y podrás restaurarla cuando quieras."
         confirmLabel="Archivar"
+        reversible
         pendingLabel="Archivando…"
         pending={archive.isPending}
         onCancel={() => setConfirming(false)}

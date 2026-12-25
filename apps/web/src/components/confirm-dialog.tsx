@@ -9,12 +9,14 @@ interface ConfirmDialogProps {
   pendingLabel?: string;
   cancelLabel?: string;
   pending?: boolean;
+  /** The action can be undone: no alarming color. */
+  reversible?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** For actions that cannot be undone. The safe option gets the initial focus. */
-export function ConfirmDialog({ open, title, description, confirmLabel, pendingLabel, cancelLabel = "Cancelar", pending, onConfirm, onCancel }: ConfirmDialogProps) {
+/** For actions with consequences. The safe option gets the initial focus. */
+export function ConfirmDialog({ open, title, description, confirmLabel, pendingLabel, cancelLabel = "Cancelar", pending, reversible, onConfirm, onCancel }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent role="alertdialog">
@@ -26,7 +28,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, pendingL
           <Button variant="secondary" onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+          <Button variant={reversible ? "default" : "destructive"} disabled={pending} onClick={onConfirm}>
             {pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
           </Button>
         </DialogFooter>
