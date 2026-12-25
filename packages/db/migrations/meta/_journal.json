@@ -36,6 +36,13 @@
       "when": 1798232702815,
       "tag": "0004_pet_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798234866787,
+      "tag": "0005_adoptions",
+      "breakpoints": true
     }
   ]
 }
