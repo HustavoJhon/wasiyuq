@@ -72,7 +72,7 @@ describe("PetForm", () => {
       breed: null,
       color: null,
       description: null,
-      medicalNotes: null,
+      healthSummary: null,
       ageYears: 2,
       ageMonths: null,
     });

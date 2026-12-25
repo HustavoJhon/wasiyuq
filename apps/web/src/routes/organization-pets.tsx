@@ -43,7 +43,7 @@ export function OrganizationPetsPage() {
   const { data: detail } = useQuery({ queryKey: queryKeys.organization(orgId), queryFn: () => api.organization(orgId) });
   const { data, error, isPending, isPlaceholderData } = useQuery(organizationPetsQuery(orgId, search));
   const publication = usePublication(orgId);
-  const can = (permission: "pets:create" | "pets:update") => detail?.permissions.includes(permission) ?? false;
+  const can = (permission: "pets:create" | "pets:update" | "pets:view-health-notes") => detail?.permissions.includes(permission) ?? false;
 
   const filter = (changes: Partial<ManagementSearch>) => void navigate({ search: (prev) => ({ ...prev, page: undefined, ...changes }), replace: true });
   const counts = data?.statusCounts;
@@ -117,6 +117,7 @@ export function OrganizationPetsPage() {
                 pet={pet}
                 orgId={orgId}
                 editable={can("pets:update")}
+                managed={can("pets:update") || can("pets:view-health-notes")}
                 pending={publication.isPending && publication.variables.pet.id === pet.id}
                 onPublish={(status) => publication.mutate({ pet, status })}
               />
@@ -148,11 +149,13 @@ interface PetRowProps {
   pet: Pet;
   orgId: string;
   editable: boolean;
+  /** Has something to do or read in the management page; otherwise the row opens the public one. */
+  managed: boolean;
   pending: boolean;
   onPublish: (status: "available" | "withheld") => void;
 }
 
-function PetRow({ pet, orgId, editable, pending, onPublish }: PetRowProps) {
+function PetRow({ pet, orgId, editable, managed, pending, onPublish }: PetRowProps) {
   const next = pet.status === "available" ? "withheld" : pet.status === "withheld" ? "available" : null;
   const name = (
     <>
@@ -169,7 +172,7 @@ function PetRow({ pet, orgId, editable, pending, onPublish }: PetRowProps) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate">
-          {editable ? (
+          {managed ? (
             <Link to="/app/organizations/$orgId/pets/$petId" params={{ orgId, petId: pet.id }} className={linkClass}>
               {name}
             </Link>

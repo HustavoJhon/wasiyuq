@@ -31,13 +31,17 @@ export const organizationPetsQuery = (orgId: string, query: OrganizationPetsQuer
 export const petQuery = (orgId: string, petId: string) =>
   queryOptions({ queryKey: [...petKeys.organization(orgId), "detail", petId], queryFn: () => api.pet(orgId, petId), select: (data) => data.pet });
 
+/** Nested under the organization, so it is cleared with the rest of its data. Never kept once nobody is looking at it. */
+export const petHealthNotesQuery = (orgId: string, petId: string) =>
+  queryOptions({ queryKey: [...petKeys.organization(orgId), "health-notes", petId], queryFn: () => api.petHealthNotes(orgId, petId), select: (data) => data.healthNotes, gcTime: 0 });
+
 /** What the catalog already knows about a pet, to draw its page before the full record arrives. */
 export function petFromCatalog(queryClient: QueryClient, slug: string): { pet: PublicPet } | undefined {
   for (const [, page] of queryClient.getQueriesData<PublicPetsResponse>({ queryKey: [...petKeys.catalog, "list"] })) {
     const found = page?.pets.find((pet) => pet.slug === slug);
     if (!found) continue;
     const { cover, publisher, ...core } = found;
-    return { pet: { ...core, images: cover ? [cover] : [], color: null, description: null, medicalNotes: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
+    return { pet: { ...core, images: cover ? [cover] : [], color: null, description: null, healthSummary: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
   }
   return undefined;
 }

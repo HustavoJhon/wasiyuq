@@ -4,6 +4,7 @@ import {
   createPetRequestSchema,
   organizationPetsQuerySchema,
   reorderPetImagesRequestSchema,
+  updatePetHealthNotesRequestSchema,
   updatePetRequestSchema,
 } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "../http/context";
@@ -42,6 +43,16 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
   app.delete("/:petId", async (c) => {
     await pets.remove(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"));
     return c.body(null, 204);
+  });
+
+  app.get("/:petId/health-notes", async (c) =>
+    c.json({ healthNotes: await pets.getHealthNotes(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId")) }),
+  );
+
+  app.put("/:petId/health-notes", async (c) => {
+    const [orgId, petId] = [uuidParam(c, "orgId"), uuidParam(c, "petId")];
+    const { healthNotes } = await parseBody(c, updatePetHealthNotesRequestSchema);
+    return c.json({ healthNotes: await pets.updateHealthNotes(currentAuth(c).user.id, orgId, petId, healthNotes) });
   });
 
   app.put("/:petId/status", async (c) => {

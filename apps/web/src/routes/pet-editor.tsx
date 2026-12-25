@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { Pet } from "@wasiyuq/validation";
-import { ChevronLeft, ExternalLink } from "lucide-react";
+import { ChevronLeft, ExternalLink, Lock } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageMessage } from "../components/page-message";
-import { Group, PetForm, type PetFormValues } from "../components/pets/pet-form";
+import { Group, PetForm, TextField, type PetFormValues } from "../components/pets/pet-form";
 import { PetStatusLabel } from "../components/pets/pet-status";
 import { PhotoManager, type ManagedPhoto } from "../components/pets/photo-manager";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -16,9 +16,9 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedChanges } from "../components/unsaved-changes";
 import { api, errorMessage, fieldErrors, queryKeys } from "../lib/api";
 import { preparePhoto } from "../lib/image-upload";
-import { petKeys, petQuery } from "../lib/pets";
+import { petKeys, petHealthNotesQuery, petQuery } from "../lib/pets";
 import { photoUrl } from "../lib/photos";
-import { cn } from "../lib/utils";
+import { cn, formText } from "../lib/utils";
 import { usePublication } from "./organization-pets";
 
 const newRoute = getRouteApi("/app/organizations/$orgId/pets/new");
@@ -208,13 +208,14 @@ export function EditPetPage() {
             Ver ficha pública
           </Link>
         </Button>
+        {detail.permissions.includes("pets:view-health-notes") && <HealthNotes orgId={orgId} petId={pet.id} />}
       </EditorFrame>
     );
   }
-  return <Editor key={pet.id} orgId={orgId} pet={pet} canDelete={detail.permissions.includes("pets:delete")} />;
+  return <Editor key={pet.id} orgId={orgId} pet={pet} permissions={detail.permissions} />;
 }
 
-function Editor({ orgId, pet, canDelete }: { orgId: string; pet: Pet; canDelete: boolean }) {
+function Editor({ orgId, pet, permissions }: { orgId: string; pet: Pet; permissions: readonly string[] }) {
   const refresh = useRefreshPets(orgId);
   const unsaved = useUnsavedChanges();
   const [invalid, setInvalid] = useState(0);
@@ -246,7 +247,10 @@ function Editor({ orgId, pet, canDelete }: { orgId: string; pet: Pet; canDelete:
       <PetForm id="pet-form" pet={pet} serverErrors={fieldErrors(save.error)} onSubmit={save.mutate} onEdit={() => (unsaved.setDirty(true), setInvalid(0))} onInvalid={setInvalid}>
         <FormError error={save.error} />
       </PetForm>
-      {canDelete && <DeletePet orgId={orgId} pet={pet} onDeleted={() => unsaved.setDirty(false)} />}
+      {permissions.includes("pets:view-health-notes") && (
+        <HealthNotes orgId={orgId} petId={pet.id} onDirty={permissions.includes("pets:update-health-notes") ? (dirty) => unsaved.setDirty(dirty, "health-notes") : undefined} />
+      )}
+      {permissions.includes("pets:delete") && <DeletePet orgId={orgId} pet={pet} onDeleted={unsaved.discard} />}
       {unsaved.dialog}
       <SaveBar dirty={unsaved.dirty} invalid={invalid}>
         <Button type="submit" form="pet-form" disabled={save.isPending}>
@@ -335,6 +339,59 @@ function Photos({ orgId, pet }: { orgId: string; pet: Pet }) {
         }}
       />
     </div>
+  );
+}
+
+/** Private to the team, with its own permissions and its own request: it never travels with the rest of the pet. */
+function HealthNotes({ orgId, petId, onDirty }: { orgId: string; petId: string; /** Absent: read only. */ onDirty?: (dirty: boolean) => void }) {
+  const queryClient = useQueryClient();
+  const query = petHealthNotesQuery(orgId, petId);
+  const { data: notes, error, isPending } = useQuery({ ...query, refetchOnWindowFocus: false });
+  const [edited, setEdited] = useState(false);
+  const mark = (value: boolean) => {
+    setEdited(value);
+    onDirty?.(value);
+  };
+  const save = useMutation({
+    mutationFn: (value: string) => api.updatePetHealthNotes(orgId, petId, value),
+    onMutate: () => mark(false),
+    onError: () => mark(true),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(query.queryKey, saved);
+      toast.success("Notas internas guardadas");
+    },
+  });
+
+  return (
+    <section aria-labelledby="health-notes" className="mt-12 rounded-2xl border bg-card p-5 sm:p-6">
+      <h2 id="health-notes" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <Lock aria-hidden className="h-4 w-4 text-muted-foreground" /> Notas internas de salud
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Solo las ve el equipo autorizado. Nunca aparecen en la ficha pública.</p>
+      {error ? (
+        <p role="alert" className="mt-5 text-sm text-destructive">
+          {errorMessage(error)}
+        </p>
+      ) : isPending ? (
+        <Skeleton className="mt-5 h-28 w-full" />
+      ) : onDirty ? (
+        <form
+          className="mt-5 grid gap-4"
+          onChange={() => mark(true)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate(formText(new FormData(event.currentTarget), "healthNotes"));
+          }}
+        >
+          <TextField label="Observaciones, evaluaciones y cuidados" name="healthNotes" rows={5} defaultValue={notes} hint="Se guardan aparte del resto de la mascota." error={save.error ? errorMessage(save.error) : undefined} />
+          <Button type="submit" variant="secondary" size="sm" className="justify-self-start" disabled={!edited || save.isPending}>
+            {save.isPending ? "Guardando…" : "Guardar notas"}
+          </Button>
+        </form>
+      ) : (
+        <p className="mt-5 max-w-prose whitespace-pre-line break-words leading-relaxed">{notes ?? <span className="text-muted-foreground">El equipo todavía no registró notas.</span>}</p>
+      )}
+    </section>
   );
 }
 

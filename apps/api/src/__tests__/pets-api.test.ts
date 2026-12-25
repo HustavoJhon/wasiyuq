@@ -14,7 +14,7 @@ import {
   type DatabaseHandle,
 } from "@wasiyuq/db";
 import { CLIENT_IP_HEADER, loadAuthConfig, MemoryEmailSender } from "@wasiyuq/module-identity";
-import { apiErrorSchema, organizationPetsResponseSchema, petSchema, publicPetSchema, publicPetsResponseSchema, type OrganizationRole } from "@wasiyuq/validation";
+import { apiErrorSchema, organizationPetsResponseSchema, organizationRoles, petSchema, publicPetSchema, publicPetsResponseSchema, type OrganizationRole } from "@wasiyuq/validation";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { loadMediaRoot } from "../media";
@@ -112,14 +112,14 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
 
   test("full lifecycle: create, publish, edit, pause and delete", async () => {
     const org = await newOrg();
-    const pet = await newPet(org, { ...valid(), breed: "Mestizo", ageYears: 2, gender: "female", medicalNotes: "Vacunas al día" });
+    const pet = await newPet(org, { ...valid(), breed: "Mestizo", ageYears: 2, gender: "female", healthSummary: "Vacunas al día" });
     expect(pet).toMatchObject({ status: "available", ageYears: 2, ageMonths: 0, organizationId: org.id });
 
     // Anonymous visitors see it in the catalog and on its page.
     const catalog = async () => publicPetsResponseSchema.parse(await (await request(`/api/v1/public/pets?search=${encodeURIComponent(pet.name)}`)).json());
     expect(await catalog()).toMatchObject({ pets: [{ slug: pet.slug, publisher: { name: org.name } }], pagination: { total: 1, totalPages: 1 } });
     const detail = publicPetSchema.strict().parse((await (await request(`/api/v1/public/pets/${pet.slug}`)).json()).pet);
-    expect(detail).toMatchObject({ medicalNotes: "Vacunas al día", status: "available" });
+    expect(detail).toMatchObject({ healthSummary: "Vacunas al día", status: "available" });
 
     const edited = await request(`${org.pets}/${pet.id}`, { method: "PATCH", cookie: org.cookie, body: { color: "Canela" } });
     expect((await edited.json()).pet).toMatchObject({ color: "Canela", breed: "Mestizo" });
@@ -238,6 +238,47 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
 
     expect((await request(`${base}/${second.id}`, { method: "DELETE", cookie: org.cookie })).status).toBe(204);
     expect((await request(second.url)).status).toBe(404);
+  });
+
+  test("internal health notes: explicit permissions, and no trace anywhere else", async () => {
+    const org = await newOrg();
+    const secret = `confidencial-${run}`;
+    const pet = await newPet(org, { ...valid(), healthSummary: "Esterilizada" });
+    const path = `${org.pets}/${pet.id}/health-notes`;
+    const write = (cookie: string | undefined, body: unknown, at = path) => request(at, { method: "PUT", cookie, body });
+    expect(await (await write(org.cookie, { healthNotes: `  Tratamiento ${secret} ` })).json()).toEqual({ healthNotes: `Tratamiento ${secret}` });
+
+    const allowed: Record<OrganizationRole, [read: number, write: number]> = {
+      owner: [200, 200], admin: [200, 200], organization_manager: [200, 200], pet_manager: [200, 200],
+      adoptions_coordinator: [200, 403], member: [403, 403], viewer: [403, 403], blog_editor: [403, 403],
+    };
+    for (const role of organizationRoles.filter((name) => name !== "owner")) {
+      const { cookie } = await joinAs(org.id, role);
+      const read = await request(path, { cookie });
+      const written = await write(cookie, { healthNotes: `Tratamiento ${secret}` });
+      expect([role, read.status, written.status]).toEqual([role, ...allowed[role]]);
+      if (read.status !== 200) expect(await read.text()).not.toContain(secret);
+      // Nor inside the pet itself, for any role.
+      if (role !== "blog_editor") expect(await (await request(`${org.pets}/${pet.id}`, { cookie })).text()).not.toContain(secret);
+    }
+    expect(await codeOf(await request(path))).toBe("401 UNAUTHENTICATED");
+    // Another organization cannot reach them through its own path either.
+    const other = await newOrg();
+    expect(await codeOf(await request(path, { cookie: other.cookie }))).toBe("404 NOT_FOUND");
+    expect(await codeOf(await request(`${other.pets}/${pet.id}/health-notes`, { cookie: other.cookie }))).toBe("404 NOT_FOUND");
+    expect(await codeOf(await write(other.cookie, { healthNotes: "x" }, `${other.pets}/${pet.id}/health-notes`))).toBe("404 NOT_FOUND");
+
+    const everywhere = [`/api/v1/public/pets/${pet.slug}`, "/api/v1/public/pets", `/api/v1/public/pets?search=${secret}`];
+    for (const url of everywhere) expect(await (await request(url)).text()).not.toContain(secret);
+    for (const url of [org.pets, `${org.pets}?search=${secret}`]) expect(await (await request(url, { cookie: org.cookie })).text()).not.toContain(secret);
+    expect(((await (await request(`${org.pets}?search=${secret}`, { cookie: org.cookie })).json()).pagination).total).toBe(0);
+    // They cannot be written with the pet, not even under the old name.
+    for (const field of ["medicalNotes", "healthNotes"]) {
+      expect(await codeOf(await request(`${org.pets}/${pet.id}`, { method: "PATCH", cookie: org.cookie, body: { [field]: "x" } }))).toBe("400 VALIDATION_FAILED");
+    }
+    expect(await (await write(org.cookie, { healthNotes: "  " })).json()).toEqual({ healthNotes: null });
+    expect(await codeOf(await write(org.cookie, { healthNotes: "x".repeat(5001) }))).toBe("400 VALIDATION_FAILED");
+    expect(await codeOf(await write(org.cookie, {}))).toBe("400 VALIDATION_FAILED");
   });
 
   test("links: previous names and the permanent id redirect in one step to the current address", async () => {

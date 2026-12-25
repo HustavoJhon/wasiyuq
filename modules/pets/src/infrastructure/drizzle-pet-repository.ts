@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { organizations, petImages, pets, petSlugs, type Database } from "@wasiyuq/db";
 import { isUuid, petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
 import {
@@ -13,7 +13,9 @@ import {
 import type { Pet, PetImage, PetProfile } from "../domain/pet";
 import { LISTED_STATUS } from "../domain/status";
 
-type PetRow = typeof pets.$inferSelect;
+// The internal health notes never leave the database unless asked for by name.
+const { medicalNotes: _internal, ...petColumns } = getTableColumns(pets);
+type PetRow = Omit<typeof pets.$inferSelect, "medicalNotes">;
 type ImageRow = typeof petImages.$inferSelect;
 
 const toImage = (row: ImageRow): PetImage => ({
@@ -38,7 +40,7 @@ const toPet = (row: PetRow, images: PetImage[]): Pet => ({
   size: row.size as PetSize,
   color: row.color,
   description: row.description,
-  medicalNotes: row.medicalNotes,
+  healthSummary: row.healthSummary,
   status: row.status as PetStatus,
   images,
   createdAt: row.createdAt,
@@ -122,7 +124,7 @@ export class DrizzlePetRepository implements PetRepository {
   async create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }) {
     return translateSlugClash(
       this.db.transaction(async (tx) => {
-        const [row] = await tx.insert(pets).values(input).returning();
+        const [row] = await tx.insert(pets).values(input).returning(petColumns);
         await claimSlug(tx, row.slug, row.id);
         return toPet(row, []);
       }),
@@ -130,7 +132,7 @@ export class DrizzlePetRepository implements PetRepository {
   }
 
   async find(organizationId: string, petId: string) {
-    const [row] = await this.db.select().from(pets).where(ownPet(organizationId, petId)).limit(1);
+    const [row] = await this.db.select(petColumns).from(pets).where(ownPet(organizationId, petId)).limit(1);
     return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
   }
 
@@ -143,7 +145,7 @@ export class DrizzlePetRepository implements PetRepository {
       matches(filters.search),
     );
     const [rows, [totals]] = await Promise.all([
-      this.db.select().from(pets).where(where).orderBy(...newestFirst(filters.sort)).limit(filters.perPage).offset(offsetOf(filters)),
+      this.db.select(petColumns).from(pets).where(where).orderBy(...newestFirst(filters.sort)).limit(filters.perPage).offset(offsetOf(filters)),
       this.db.select({ total: count() }).from(pets).where(where),
     ]);
     const images = await this.imagesOf(rows.map((row) => row.id));
@@ -164,12 +166,22 @@ export class DrizzlePetRepository implements PetRepository {
   async update(organizationId: string, petId: string, changes: PetChanges) {
     const row = await translateSlugClash(
       this.db.transaction(async (tx) => {
-        const [updated] = await tx.update(pets).set(changes).where(ownPet(organizationId, petId)).returning();
+        const [updated] = await tx.update(pets).set(changes).where(ownPet(organizationId, petId)).returning(petColumns);
         if (updated && changes.slug !== undefined) await claimSlug(tx, changes.slug, petId);
         return updated;
       }),
     );
     return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
+  }
+
+  async findHealthNotes(organizationId: string, petId: string) {
+    const [row] = await this.db.select({ notes: pets.medicalNotes }).from(pets).where(ownPet(organizationId, petId)).limit(1);
+    return row ?? null;
+  }
+
+  async updateHealthNotes(organizationId: string, petId: string, notes: string | null) {
+    const rows = await this.db.update(pets).set({ medicalNotes: notes }).where(ownPet(organizationId, petId)).returning({ id: pets.id });
+    return rows.length > 0;
   }
 
   async changeStatus(organizationId: string, petId: string, from: PetStatus, to: PetStatus) {
@@ -229,7 +241,7 @@ export class DrizzlePetRepository implements PetRepository {
     const where = and(listed(filters), filters.species && eq(pets.species, filters.species));
     const [rows, [totals]] = await Promise.all([
       this.db
-        .select({ pet: pets, publisher: publisherColumns })
+        .select({ pet: petColumns, publisher: publisherColumns })
         .from(pets)
         .innerJoin(organizations, eq(organizations.id, pets.organizationId))
         .where(where)
@@ -258,7 +270,7 @@ export class DrizzlePetRepository implements PetRepository {
     // One hop from any slug to the pet, never from slug to slug: there are no chains or cycles to follow.
     const petId = isUuid(reference) ? reference : this.db.select({ id: petSlugs.petId }).from(petSlugs).where(eq(petSlugs.slug, reference));
     const [row] = await this.db
-      .select({ pet: pets, publisher: publisherColumns })
+      .select({ pet: petColumns, publisher: publisherColumns })
       .from(pets)
       .innerJoin(organizations, eq(organizations.id, pets.organizationId))
       .where(and(published, typeof petId === "string" ? eq(pets.id, petId) : inArray(pets.id, petId)))

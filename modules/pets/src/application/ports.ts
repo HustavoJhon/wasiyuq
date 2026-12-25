@@ -53,6 +53,9 @@ export interface PetRepository {
   list(organizationId: string, filters: OrganizationPetFilters): Promise<{ pets: Pet[]; total: number }>;
   countByStatus(organizationId: string): Promise<Record<PetStatus, number>>;
   update(organizationId: string, petId: string, changes: PetChanges): Promise<Pet | null>;
+  /** Internal health notes: the only two methods that touch them. */
+  findHealthNotes(organizationId: string, petId: string): Promise<{ notes: string | null } | null>;
+  updateHealthNotes(organizationId: string, petId: string, notes: string | null): Promise<boolean>;
   /** Compare-and-set: false when the pet is no longer in `from`. */
   changeStatus(organizationId: string, petId: string, from: PetStatus, to: PetStatus): Promise<boolean>;
   softDelete(organizationId: string, petId: string): Promise<boolean>;

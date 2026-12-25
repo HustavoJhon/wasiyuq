@@ -9,10 +9,10 @@ import {
 } from "../index";
 
 describe("organization vocabulary", () => {
-  test("keeps the 8 legacy roles and 31 legacy permissions without duplicates", () => {
+  test("keeps the 8 legacy roles and their 31 permissions, plus the two for internal health notes", () => {
     expect(organizationRoles).toHaveLength(8);
     expect(new Set(organizationPermissions).size).toBe(organizationPermissions.length);
-    expect(organizationPermissions).toHaveLength(31);
+    expect(organizationPermissions).toHaveLength(33);
     for (const role of organizationRoles) expect(organizationRoleLabels[role].label.length).toBeGreaterThan(0);
   });
 });

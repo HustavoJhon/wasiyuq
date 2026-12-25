@@ -13,6 +13,7 @@ import {
   organizationRoleSchema,
   organizationPetsResponseSchema,
   organizationSchema,
+  petHealthNotesSchema,
   petImageSchema,
   petSchema,
   publicPetSchema,
@@ -143,6 +144,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
     pet: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}`, petResponse),
     createPet: (orgId: string, input: CreatePetRequest) => call("POST", petsOf(orgId), petResponse, input),
     updatePet: (orgId: string, petId: string, changes: UpdatePetRequest) => call("PATCH", `${petsOf(orgId)}/${petId}`, petResponse, changes),
+    petHealthNotes: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema),
+    updatePetHealthNotes: (orgId: string, petId: string, healthNotes: string | null) =>
+      call("PUT", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema, { healthNotes }),
     changePetStatus: (orgId: string, petId: string, status: ManualPetStatus) => call("PUT", `${petsOf(orgId)}/${petId}/status`, petResponse, { status }),
     deletePet: (orgId: string, petId: string) => call("DELETE", `${petsOf(orgId)}/${petId}`, null),
     addPetImage: (orgId: string, petId: string, file: Blob) => call("POST", `${petsOf(orgId)}/${petId}/images`, z.object({ image: petImageSchema }), file),

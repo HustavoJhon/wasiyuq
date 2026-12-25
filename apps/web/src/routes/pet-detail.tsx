@@ -120,7 +120,7 @@ function Detail({ pet, partial }: { pet: PublicPet; partial: boolean }) {
         ) : (
           <>
             {pet.description && <Section title={`Sobre ${pet.name}`}>{pet.description}</Section>}
-            <Section title="Salud">{pet.medicalNotes ?? <span className="text-muted-foreground">Quien publica todavía no registró información sanitaria.</span>}</Section>
+            <Section title="Salud">{pet.healthSummary ?? <span className="text-muted-foreground">Quien publica todavía no registró información sanitaria.</span>}</Section>
             <PublisherSection pet={pet} />
           </>
         )}

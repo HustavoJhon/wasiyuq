@@ -42,6 +42,8 @@ export const organizationPermissions = [
   "pets:create",
   "pets:update",
   "pets:delete",
+  "pets:view-health-notes",
+  "pets:update-health-notes",
   "adoptions:view",
   "adoptions:update-status",
   "adoptions:generate-docs",

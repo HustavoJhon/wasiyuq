@@ -20,8 +20,8 @@ export interface PetProfile {
   size: PetSize;
   color: string | null;
   description: string | null;
-  /** Health information. Shown on the public detail page, as in the legacy application. */
-  medicalNotes: string | null;
+  /** Public health information. The internal notes are read and written apart, with their own permissions. */
+  healthSummary: string | null;
 }
 
 /** Aggregate root: a pet, its owning organization and its ordered gallery (first image = cover). */

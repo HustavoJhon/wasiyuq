@@ -112,7 +112,7 @@ const petCore = (pet: Pet) => ({
 const petDetails = (pet: Pet) => ({
   color: pet.color,
   description: pet.description,
-  medicalNotes: pet.medicalNotes,
+  healthSummary: pet.healthSummary,
   images: pet.images.map(toPetImage),
 });
 

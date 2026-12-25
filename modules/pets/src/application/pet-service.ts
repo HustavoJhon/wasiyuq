@@ -17,7 +17,7 @@ import {
 } from "./ports";
 
 type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-export type PetInput = Optional<PetProfile, "breed" | "ageYears" | "ageMonths" | "gender" | "color" | "description" | "medicalNotes"> & {
+export type PetInput = Optional<PetProfile, "breed" | "ageYears" | "ageMonths" | "gender" | "color" | "description" | "healthSummary"> & {
   slug?: string;
 };
 
@@ -92,7 +92,7 @@ export class PetService {
         gender: profile.gender ?? null,
         color: profile.color ?? null,
         description: profile.description ?? null,
-        medicalNotes: profile.medicalNotes ?? null,
+        healthSummary: profile.healthSummary ?? null,
         ...normalizeAge(profile.ageYears, profile.ageMonths),
       }),
     );
@@ -120,6 +120,20 @@ export class PetService {
     const renamed = input.name !== undefined && input.name !== pet.name;
     if (requestedSlug === pet.slug || (requestedSlug === undefined && !renamed)) return save(pet.slug);
     return this.withSlug(input.name ?? pet.name, requestedSlug, save, petId);
+  }
+
+  /** Internal observations of the team. They are not part of `Pet`, so no other operation can reveal them. */
+  async getHealthNotes(userId: string, organizationId: string, petId: string): Promise<string | null> {
+    await this.authorizer.authorize(userId, organizationId, "pets:view-health-notes");
+    const found = await this.repo.findHealthNotes(organizationId, petId);
+    if (!found) throw petNotFound();
+    return found.notes;
+  }
+
+  async updateHealthNotes(userId: string, organizationId: string, petId: string, notes: string | null): Promise<string | null> {
+    await this.authorizer.authorize(userId, organizationId, "pets:update-health-notes");
+    if (!(await this.repo.updateHealthNotes(organizationId, petId, notes))) throw petNotFound();
+    return notes;
   }
 
   /** Pause (`withheld`) or resume (`available`) the publication. Adoption statuses are not reachable from here. */

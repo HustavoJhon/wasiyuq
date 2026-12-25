@@ -27,6 +27,9 @@ export const pets = pgTable(
     size: text("size").notNull(),
     color: text("color"),
     description: text("description"),
+    /** Public: shown on the pet page. */
+    healthSummary: text("health_summary"),
+    /** INTERNAL health notes. Never selected for public reads; members need `pets:view-health-notes`. */
     medicalNotes: text("medical_notes"),
     status: text("status").notNull().default("available"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

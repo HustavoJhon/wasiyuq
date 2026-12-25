@@ -75,7 +75,8 @@ const petFields = {
   size: z.enum(petSizes, { error: "Elige un tamaño" }),
   color: optionalText(255),
   description: optionalText(5000),
-  medicalNotes: optionalText(5000),
+  /** Public. Internal notes are not part of a pet: see `petHealthNotesSchema`. */
+  healthSummary: optionalText(5000),
 };
 
 export const createPetRequestSchema = z.object({ ...petFields, status: z.enum(manualPetStatuses).default("available") }).strict();
@@ -88,6 +89,10 @@ export const updatePetRequestSchema = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, "Debe enviar al menos un campo");
 export type UpdatePetRequest = z.input<typeof updatePetRequestSchema>;
+
+/** Internal health notes: only members with `pets:view-health-notes` / `pets:update-health-notes`. */
+export const updatePetHealthNotesRequestSchema = z.object({ healthNotes: petFields.healthSummary.unwrap() }).strict();
+export const petHealthNotesSchema = z.object({ healthNotes: z.string().nullable() });
 
 export const changePetStatusRequestSchema = z.object({ status: z.enum(manualPetStatuses) }).strict();
 export const reorderPetImagesRequestSchema = z.object({ imageIds: z.array(z.string().uuid()).min(1).max(PET_MAX_IMAGES) }).strict();
@@ -156,7 +161,7 @@ export const publicPetSchema = z.object({
   ...petCore,
   color: z.string().nullable(),
   description: z.string().nullable(),
-  medicalNotes: z.string().nullable(),
+  healthSummary: z.string().nullable(),
   images: z.array(petImageSchema),
   publisher: petPublisherSchema.extend({ bio: z.string().nullable(), website: z.string().nullable(), phone: z.string().nullable() }),
 });
@@ -168,7 +173,7 @@ export const petSchema = z.object({
   organizationId: z.string().uuid(),
   color: z.string().nullable(),
   description: z.string().nullable(),
-  medicalNotes: z.string().nullable(),
+  healthSummary: z.string().nullable(),
   images: z.array(petImageSchema),
   updatedAt: z.string(),
 });
