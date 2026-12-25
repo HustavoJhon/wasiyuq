@@ -3,7 +3,7 @@
  *
  *   bun run --filter @wasiyuq/api seed:demo
  *
- * Safe to repeat: only what is missing is created; nothing is updated or deleted. It goes through the same use cases
+ * Safe to repeat: only what is missing is created or completed; nothing is deleted. It goes through the same use cases
  * as the API and refuses to run on any database that migrations could not target (remote, production, legacy).
  */
 import { join, resolve } from "node:path";
@@ -43,8 +43,9 @@ async function ensureAccount(name: string, email: string, index: number) {
   return { userId: user.id, email, name };
 }
 
-async function createPet(userId: string, organizationId: string, { photos, status = "available", ...input }: DemoPet) {
+async function createPet(userId: string, organizationId: string, { photos, healthNotes, status = "available", ...input }: DemoPet) {
   const pet = await services.pets.create(userId, organizationId, { ...input, status: status === "withheld" ? "withheld" : "available" });
+  if (healthNotes) await services.pets.updateHealthNotes(userId, organizationId, pet.id, healthNotes);
   for (const photo of photos) {
     await services.pets.addImage(userId, organizationId, pet.id, new Uint8Array(await Bun.file(join(PHOTOS, `${photo}.webp`)).arrayBuffer()));
   }
@@ -78,6 +79,15 @@ try {
     if (profile) organizationIds.set(profile.name, organizationId);
     const existing = await pets.list(organizationId, { page: 1, perPage: 1000, sort: "recent" });
     const names = new Set(existing.pets.map((pet) => pet.name));
+    // Demo pets from before health information was split: their text was the public one, and became internal.
+    for (const pet of existing.pets) {
+      const demo = demoPets.find((candidate) => candidate.name === pet.name);
+      if (!demo?.healthSummary || pet.healthSummary) continue;
+      const notes = await services.pets.getHealthNotes(actor.userId, organizationId, pet.id);
+      if (notes !== demo.healthSummary) continue;
+      await services.pets.update(actor.userId, organizationId, pet.id, { healthSummary: demo.healthSummary });
+      await services.pets.updateHealthNotes(actor.userId, organizationId, pet.id, demo.healthNotes ?? null);
+    }
     for (const pet of demoPets.filter((candidate) => !names.has(candidate.name))) {
       await createPet(actor.userId, organizationId, pet);
       created++;
