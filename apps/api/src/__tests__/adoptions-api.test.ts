@@ -1,5 +1,5 @@
 /** Adoptions over HTTP against PostgreSQL: roles, isolation, privacy, emails and what they block elsewhere. */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { assertMigrationTargetAllowed, checkDatabaseHealth, createDatabase, loadDatabaseConfig, organizationMemberships, runMigrations, users, type DatabaseConfig, type DatabaseHandle } from "@wasiyuq/db";
 import { CLIENT_IP_HEADER, loadAuthConfig, MemoryEmailSender } from "@wasiyuq/module-identity";
 import {
@@ -26,6 +26,9 @@ async function resolveTestDatabase(): Promise<DatabaseConfig | null> {
   await runMigrations(config);
   return config;
 }
+
+// Every account costs two password hashes, which are slow by design: on a busy computer eight of them exceed 5 s.
+setDefaultTimeout(30_000);
 
 const testDb = await resolveTestDatabase();
 const ORIGIN = "http://localhost:5173";
@@ -114,8 +117,17 @@ describe.skipIf(!testDb)("adoptions HTTP API", () => {
     const user = await newUser();
     const invalid = await request(MINE, { cookie: user.cookie, body: { ...body, motivation: "corta", agreement: false } });
     expect(apiErrorSchema.parse(await invalid.json()).error.issues?.map((issue) => issue.path)).toEqual(["motivation", "agreement"]);
+    // The form asks first, and the server decides again when it is sent.
+    const check = async (cookie: string) => (await request(`${MINE}/check/${pet.id}`, { cookie })).json();
+    expect(await check(user.cookie)).toEqual({ blocked: null, adoptionId: null });
+    expect(await check(org.cookie)).toEqual({ blocked: "own_team", adoptionId: null });
+    const applied = await newUser();
+    const { id } = await apply(applied.cookie, pet.id);
+    expect(await check(applied.cookie)).toEqual({ blocked: "already_applied", adoptionId: id });
+    expect(await codeOf(await request(`${MINE}/check/${crypto.randomUUID()}`, { cookie: user.cookie }))).toBe("404 NOT_FOUND");
     expect(await codeOf(await request(MINE, { cookie: org.cookie, body }))).toBe("409 CONFLICT");
     await request(`${org.base}/pets/${pet.id}/status`, { method: "PUT", cookie: org.cookie, body: { status: "withheld" } });
+    expect(await check(user.cookie)).toEqual({ blocked: "not_available", adoptionId: null });
     expect(await codeOf(await request(MINE, { cookie: user.cookie, body }))).toBe("409 CONFLICT");
   });
 

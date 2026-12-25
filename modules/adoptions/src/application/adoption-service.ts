@@ -1,4 +1,4 @@
-import type { AdoptionAnswers } from "@wasiyuq/validation";
+import type { AdoptionAnswers, AdoptionCheck } from "@wasiyuq/validation";
 import { adoptionNotFound, conflict, forbidden, petUnavailable } from "../domain/errors";
 import { assertAcceptsApplications, assertCanBeChosen, nextOutcome, PET_ADOPTED, type Step } from "../domain/process";
 import type {
@@ -27,6 +27,16 @@ export class AdoptionService<Image = unknown> {
     private readonly notifier: AdoptionNotifier,
     private readonly onWarning: (message: string, error: unknown) => void = () => {},
   ) {}
+
+  /** Whether this person could apply now. Only informative: `submit` decides again, with the pet locked. */
+  async check(applicantId: string, petId: string): Promise<AdoptionCheck> {
+    const pet = (await this.pets.summaries([petId])).get(petId);
+    if (!pet?.published) throw petUnavailable();
+    if (await this.decides(applicantId, pet.organizationId)) return { blocked: "own_team", adoptionId: null };
+    const adoptionId = await this.repo.findOpen(applicantId, petId);
+    if (adoptionId) return { blocked: "already_applied", adoptionId };
+    return { blocked: pet.status === "available" ? null : "not_available", adoptionId: null };
+  }
 
   async submit(applicantId: string, petId: string, answers: AdoptionAnswers): Promise<Adoption> {
     const pet = (await this.pets.summaries([petId])).get(petId);

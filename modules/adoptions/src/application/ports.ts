@@ -47,6 +47,8 @@ export interface AdoptionRepository {
   /** null when there is no such pet. */
   withPet<T>(petId: string, work: (session: AdoptionSession) => Promise<T>): Promise<T | null>;
   findOfApplicant(applicantId: string, adoptionId: string): Promise<(Adoption & { answers: AdoptionAnswers }) | null>;
+  /** The open application of this person for this pet. */
+  findOpen(applicantId: string, petId: string): Promise<string | null>;
   listOfApplicant(applicantId: string, filters: AdoptionFilters): Promise<{ adoptions: Adoption[]; total: number }>;
   findOfOrganization(organizationId: string, adoptionId: string): Promise<(Adoption & { answers: AdoptionAnswers; applicant: Applicant }) | null>;
   listOfOrganization(organizationId: string, filters: AdoptionFilters): Promise<{ adoptions: (Adoption & { applicant: Applicant })[]; total: number; statusCounts: StatusCounts }>;
@@ -77,6 +79,7 @@ export interface PetSummary<Image = unknown> {
   cover: Image | null;
   /** Whether it still has a public page. */
   published: boolean;
+  status: PetStatus;
   /** Name that may be shown to the public. */
   publisher: string;
 }

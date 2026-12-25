@@ -96,6 +96,11 @@ export class DrizzleAdoptionRepository<Locked extends LockedPet> implements Adop
     return row ? { ...toAdoption(row), answers: toAnswers(row) } : null;
   }
 
+  async findOpen(applicantId: string, petId: string) {
+    const [row] = await this.db.select({ id: adoptions.id }).from(adoptions).where(and(eq(adoptions.petId, petId), eq(adoptions.applicantId, applicantId), isOpen));
+    return row?.id ?? null;
+  }
+
   async listOfApplicant(applicantId: string, filters: AdoptionFilters) {
     const where = filtered(eq(adoptions.applicantId, applicantId), filters);
     const [rows, [totals]] = await Promise.all([

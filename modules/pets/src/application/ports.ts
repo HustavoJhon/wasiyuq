@@ -53,6 +53,7 @@ export interface PetSummary {
   cover: PetImage | null;
   /** Whether it still has a public page. */
   published: boolean;
+  status: PetStatus;
   /** Name that may be shown to the public. */
   publisher: string;
 }

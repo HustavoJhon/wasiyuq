@@ -26,6 +26,8 @@ export function myAdoptionRoutes({ adoptions }: Services) {
     return c.json({ adoption: toMyAdoptionDetail(await adoptions.getMine(userId, id)) }, 201);
   });
 
+  app.get("/check/:petId", async (c) => c.json(await adoptions.check(currentAuth(c).user.id, uuidParam(c, "petId"))));
+
   app.get("/:adoptionId", async (c) => c.json({ adoption: toMyAdoptionDetail(await adoptions.getMine(currentAuth(c).user.id, uuidParam(c, "adoptionId"))) }));
 
   app.post("/:adoptionId/withdraw", async (c) => {

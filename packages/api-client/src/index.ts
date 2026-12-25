@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   adminUserSchema,
+  adoptionCheckSchema,
   apiErrorSchema,
   currentUserSchema,
   invitationPreviewSchema,
@@ -165,6 +166,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     myAdoptions: (query: AdoptionsQuery = {}) => call("GET", `${v1}/adoptions${queryString(query)}`, myAdoptionsResponseSchema),
     myAdoption: (id: string) => call("GET", `${v1}/adoptions/${id}`, z.object({ adoption: myAdoptionDetailSchema })),
+    checkAdoption: (petId: string) => call("GET", `${v1}/adoptions/check/${petId}`, adoptionCheckSchema),
     submitAdoption: (input: SubmitAdoptionRequest) => call("POST", `${v1}/adoptions`, z.object({ adoption: myAdoptionDetailSchema }), input),
     withdrawAdoption: (id: string) => call("POST", `${v1}/adoptions/${id}/withdraw`, z.object({ adoption: myAdoptionDetailSchema })),
 

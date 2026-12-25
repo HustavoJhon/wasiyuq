@@ -64,6 +64,16 @@ export const submitAdoptionRequestSchema = z
   .strict();
 export type SubmitAdoptionRequest = z.input<typeof submitAdoptionRequestSchema>;
 
+/** Asked before showing the form, so nobody fills it in for nothing. */
+export const adoptionCheckSchema = z
+  .object({
+    blocked: z.enum(["own_team", "already_applied", "not_available"]).nullable(),
+    /** The open application of the caller, when that is the reason. */
+    adoptionId: z.string().uuid().nullable(),
+  })
+  .strict();
+export type AdoptionCheck = z.infer<typeof adoptionCheckSchema>;
+
 /** Internal to the team: the applicant never receives it. */
 export const adoptionDecisionRequestSchema = z.object({ note: optionalText(ADOPTION_NOTE_MAX) }).strict();
 

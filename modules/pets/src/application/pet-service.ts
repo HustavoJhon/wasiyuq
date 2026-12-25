@@ -72,6 +72,7 @@ export class PetService {
           species: pet.species,
           cover: pet.images[0] ?? null,
           published: pet.published,
+          status: pet.status,
           publisher: withSafePublisher(pet).publisher.name,
         },
       ]),
