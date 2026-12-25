@@ -1,0 +1,213 @@
+import { nextAvailableSlug, slugify } from "@wasiyuq/core";
+import { PET_IMAGE_MAX_BYTES, type ManualPetStatus, type OrganizationPermission } from "@wasiyuq/validation";
+import { conflict, imageNotFound, PetError, petNotFound } from "../domain/errors";
+import { sanitizeImage } from "../domain/image-file";
+import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetImage, type PetProfile } from "../domain/pet";
+import { assertTransition } from "../domain/status";
+import {
+  SlugTakenError,
+  type CatalogFilters,
+  type OrganizationPetFilters,
+  type PetAuthorizer,
+  type PetChanges,
+  type PetImageStorage,
+  type PetRepository,
+  type PublishedPet,
+} from "./ports";
+
+type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+export type PetInput = Optional<PetProfile, "breed" | "ageYears" | "ageMonths" | "gender" | "color" | "description" | "medicalNotes"> & {
+  slug?: string;
+};
+
+const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+/**
+ * Pet use cases. Management operations authorize the caller in the owning organization on every call; public
+ * operations expose only what an anonymous visitor may see.
+ */
+export class PetService {
+  constructor(
+    private readonly repo: PetRepository,
+    private readonly storage: PetImageStorage,
+    private readonly authorizer: PetAuthorizer,
+    /** An image row is already gone but its file could not be deleted: harmless, but it should be noticed. */
+    private readonly onOrphanedFile: (error: unknown) => void = () => {},
+  ) {}
+
+  // --- Public catalog ---
+
+  async searchCatalog(filters: CatalogFilters) {
+    const [result, speciesCounts] = await Promise.all([this.repo.searchCatalog(filters), this.repo.countCatalogBySpecies()]);
+    return { pets: result.pets.map(withSafePublisher), total: result.total, speciesCounts };
+  }
+
+  /** Any non-deleted pet can be opened by its link, whatever its status (legacy `Public\PetController::show`). */
+  async getPublished(slug: string): Promise<PublishedPet> {
+    const pet = await this.repo.findPublished(slug);
+    if (!pet) throw petNotFound();
+    return withSafePublisher(pet);
+  }
+
+  async readImage(imageId: string): Promise<{ image: PetImage; bytes: Uint8Array }> {
+    const image = await this.repo.findPublishedImage(imageId);
+    const bytes = image && (await this.storage.get(image.storageKey));
+    if (!image || !bytes) throw imageNotFound();
+    return { image, bytes };
+  }
+
+  // --- Organization management ---
+
+  async list(userId: string, organizationId: string, filters: OrganizationPetFilters) {
+    await this.authorizer.authorize(userId, organizationId, "pets:view");
+    const [result, statusCounts] = await Promise.all([this.repo.list(organizationId, filters), this.repo.countByStatus(organizationId)]);
+    return { ...result, statusCounts };
+  }
+
+  async get(userId: string, organizationId: string, petId: string): Promise<Pet> {
+    return this.requirePet(userId, organizationId, petId, "pets:view");
+  }
+
+  async create(userId: string, organizationId: string, input: PetInput & { status: ManualPetStatus }): Promise<Pet> {
+    await this.authorizer.authorize(userId, organizationId, "pets:create");
+    const { slug: requestedSlug, status, ...profile } = input;
+    return this.withSlug(input.name, requestedSlug, (slug) =>
+      this.repo.create({
+        organizationId,
+        slug,
+        status,
+        name: profile.name,
+        species: profile.species,
+        size: profile.size,
+        breed: profile.breed ?? null,
+        gender: profile.gender ?? null,
+        color: profile.color ?? null,
+        description: profile.description ?? null,
+        medicalNotes: profile.medicalNotes ?? null,
+        ...normalizeAge(profile.ageYears, profile.ageMonths),
+      }),
+    );
+  }
+
+  async update(userId: string, organizationId: string, petId: string, input: Partial<PetInput>): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const { slug: requestedSlug, ...rest } = input;
+    const changes: PetChanges = { ...rest };
+    if (input.ageYears !== undefined || input.ageMonths !== undefined) {
+      Object.assign(
+        changes,
+        normalizeAge(
+          input.ageYears === undefined ? pet.ageYears : input.ageYears,
+          input.ageMonths === undefined ? pet.ageMonths : input.ageMonths,
+        ),
+      );
+    }
+    const save = async (slug: string) => {
+      const updated = await this.repo.update(organizationId, petId, { ...changes, slug });
+      if (!updated) throw petNotFound();
+      return updated;
+    };
+    // Legacy behaviour: renaming regenerates the slug unless one is given.
+    const renamed = input.name !== undefined && input.name !== pet.name;
+    if (requestedSlug === pet.slug || (requestedSlug === undefined && !renamed)) return save(pet.slug);
+    return this.withSlug(input.name ?? pet.name, requestedSlug, save, pet.slug);
+  }
+
+  /** Pause (`withheld`) or resume (`available`) the publication. Adoption statuses are not reachable from here. */
+  async changeStatus(userId: string, organizationId: string, petId: string, to: ManualPetStatus): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    if (pet.status === to) return pet;
+    assertTransition(pet.status, to, "manual");
+    if (!(await this.repo.changeStatus(organizationId, petId, pet.status, to))) throw statusChanged();
+    return this.reload(organizationId, petId);
+  }
+
+  /** Soft delete: the row, its slug and its images are kept. */
+  async remove(userId: string, organizationId: string, petId: string): Promise<void> {
+    await this.authorizer.authorize(userId, organizationId, "pets:delete");
+    if (!(await this.repo.softDelete(organizationId, petId))) throw petNotFound();
+  }
+
+  async addImage(userId: string, organizationId: string, petId: string, file: Uint8Array): Promise<PetImage> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    assertCanAddImage(pet.images.length);
+    if (file.byteLength > PET_IMAGE_MAX_BYTES) throw new PetError("PAYLOAD_TOO_LARGE", "La foto supera los 5 MB", "image_too_large");
+    const image = sanitizeImage(file);
+    if (!image) throw new PetError("UNSUPPORTED_MEDIA_TYPE", "Sube una foto JPEG, PNG o WebP válida", "invalid_image");
+
+    const storageKey = `pets/${petId}/${crypto.randomUUID()}.${extensions[image.contentType]}`;
+    const { contentType, width, height, bytes } = image;
+    await this.storage.put(storageKey, bytes, contentType);
+    try {
+      const saved = await this.repo.addImage(
+        organizationId,
+        petId,
+        { storageKey, contentType, byteSize: bytes.byteLength, width, height },
+        assertCanAddImage,
+      );
+      if (!saved) throw petNotFound();
+      return saved;
+    } catch (error) {
+      await this.discardFile(storageKey);
+      throw error;
+    }
+  }
+
+  async removeImage(userId: string, organizationId: string, petId: string, imageId: string): Promise<void> {
+    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    const storageKey = await this.repo.removeImage(organizationId, petId, imageId);
+    if (!storageKey) throw imageNotFound();
+    await this.discardFile(storageKey);
+  }
+
+  async reorderImages(userId: string, organizationId: string, petId: string, imageIds: string[]): Promise<Pet> {
+    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    const found = await this.repo.reorderImages(organizationId, petId, imageIds, (current) => assertSameImages(current, imageIds));
+    if (!found) throw petNotFound();
+    return this.reload(organizationId, petId);
+  }
+
+  // --- Internals ---
+
+  private async requirePet(userId: string, organizationId: string, petId: string, permission: OrganizationPermission): Promise<Pet> {
+    await this.authorizer.authorize(userId, organizationId, permission);
+    return this.reload(organizationId, petId);
+  }
+
+  private async reload(organizationId: string, petId: string): Promise<Pet> {
+    const pet = await this.repo.find(organizationId, petId);
+    if (!pet) throw petNotFound();
+    return pet;
+  }
+
+  private async discardFile(storageKey: string): Promise<void> {
+    try {
+      await this.storage.delete(storageKey);
+    } catch (error) {
+      this.onOrphanedFile(error);
+    }
+  }
+
+  /** Use the requested slug (conflict if taken) or derive a free one from the name, retrying on concurrent clashes. */
+  private async withSlug<T>(name: string, requested: string | undefined, save: (slug: string) => Promise<T>, ownSlug?: string): Promise<T> {
+    const base = slugify(name) || "mascota";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const slug = requested ?? nextAvailableSlug(base, (await this.repo.slugsStartingWith(base)).filter((taken) => taken !== ownSlug));
+      try {
+        return await save(slug);
+      } catch (error) {
+        if (!(error instanceof SlugTakenError)) throw error;
+        if (requested) throw conflict("Esa dirección ya está en uso", "slug_taken");
+      }
+    }
+    throw conflict("No se pudo generar una dirección única, inténtalo de nuevo", "slug_retry_exhausted");
+  }
+}
+
+const statusChanged = () => conflict("El estado de la mascota cambió mientras tanto. Actualiza e inténtalo de nuevo", "status_changed");
+
+/** Personal spaces are named after their owner: never publish that name nor their contact details. */
+function withSafePublisher(pet: PublishedPet): PublishedPet {
+  if (pet.publisher.kind !== "personal") return pet;
+  return { ...pet, publisher: { ...pet.publisher, name: "Particular", bio: null, website: null, phone: null } };
+}
