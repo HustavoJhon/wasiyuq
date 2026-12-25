@@ -240,6 +240,18 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     expect((await request(second.url)).status).toBe(404);
   });
 
+  test("images: only the offered sizes can be requested", async () => {
+    const org = await newOrg();
+    const pet = await newPet(org);
+    const large = await new Bun.Image(PNG).resize(600, 400).png().bytes();
+    const { image } = await (await request(`${org.pets}/${pet.id}/images`, { cookie: org.cookie, file: large })).json();
+    const small = await request(`${image.url}?w=160`);
+    expect(small.headers.get("content-type")).toBe("image/webp");
+    expect(small.headers.get("etag")).not.toBe((await request(image.url)).headers.get("etag"));
+    expect(await new Bun.Image(await small.arrayBuffer()).metadata()).toMatchObject({ width: 160 });
+    for (const w of ["161", "0", "9999", "abc"]) expect(await codeOf(await request(`${image.url}?w=${w}`))).toBe("400 VALIDATION_FAILED");
+  });
+
   test("images: content decides the type, and size is limited before reading the body", async () => {
     const org = await newOrg();
     const pet = await newPet(org);

@@ -1,5 +1,5 @@
 import { nextAvailableSlug, slugify } from "@wasiyuq/core";
-import { PET_IMAGE_MAX_BYTES, type ManualPetStatus, type OrganizationPermission } from "@wasiyuq/validation";
+import { PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type OrganizationPermission, type PetImageType, type PetImageWidth } from "@wasiyuq/validation";
 import { conflict, imageNotFound, PetError, petNotFound } from "../domain/errors";
 import { sanitizeImage } from "../domain/image-file";
 import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetImage, type PetProfile } from "../domain/pet";
@@ -10,6 +10,7 @@ import {
   type OrganizationPetFilters,
   type PetAuthorizer,
   type PetChanges,
+  type PetImageResizer,
   type PetImageStorage,
   type PetRepository,
   type PublishedPet,
@@ -30,15 +31,16 @@ export class PetService {
   constructor(
     private readonly repo: PetRepository,
     private readonly storage: PetImageStorage,
+    private readonly resizer: PetImageResizer,
     private readonly authorizer: PetAuthorizer,
-    /** An image row is already gone but its file could not be deleted: harmless, but it should be noticed. */
-    private readonly onOrphanedFile: (error: unknown) => void = () => {},
+    /** Harmless problems that should still be noticed (a leftover file, a photo that cannot be resized). */
+    private readonly onWarning: (message: string, error: unknown) => void = () => {},
   ) {}
 
   // --- Public catalog ---
 
   async searchCatalog(filters: CatalogFilters) {
-    const [result, speciesCounts] = await Promise.all([this.repo.searchCatalog(filters), this.repo.countCatalogBySpecies()]);
+    const [result, speciesCounts] = await Promise.all([this.repo.searchCatalog(filters), this.repo.countCatalogBySpecies(filters)]);
     return { pets: result.pets.map(withSafePublisher), total: result.total, speciesCounts };
   }
 
@@ -49,11 +51,15 @@ export class PetService {
     return withSafePublisher(pet);
   }
 
-  async readImage(imageId: string): Promise<{ image: PetImage; bytes: Uint8Array }> {
+  /** The photo as stored, or a smaller WebP copy when `width` is given and the photo is wider. */
+  async readImage(imageId: string, width?: PetImageWidth): Promise<{ contentType: PetImageType; bytes: Uint8Array }> {
     const image = await this.repo.findPublishedImage(imageId);
-    const bytes = image && (await this.storage.get(image.storageKey));
-    if (!image || !bytes) throw imageNotFound();
-    return { image, bytes };
+    if (!image) throw imageNotFound();
+    const small = width && width < image.width ? await this.resized(image.storageKey, width) : null;
+    if (small) return { contentType: "image/webp", bytes: small };
+    const bytes = await this.storage.get(image.storageKey);
+    if (!bytes) throw imageNotFound();
+    return { contentType: image.contentType, bytes };
   }
 
   // --- Organization management ---
@@ -180,11 +186,40 @@ export class PetService {
     return pet;
   }
 
+  /** Generated once per photo and width, then served from storage. Simultaneous requests share the work. */
+  private readonly resizing = new Map<string, Promise<Uint8Array | null>>();
+
+  private async resized(storageKey: string, width: PetImageWidth): Promise<Uint8Array | null> {
+    const key = variantKey(storageKey, width);
+    const stored = await this.storage.get(key);
+    if (stored) return stored;
+    let work = this.resizing.get(key);
+    if (!work) {
+      work = this.createVariant(storageKey, key, width).finally(() => this.resizing.delete(key));
+      this.resizing.set(key, work);
+    }
+    return work;
+  }
+
+  /** null: serve the original instead (missing, or not decodable by the server even if browsers may show it). */
+  private async createVariant(storageKey: string, key: string, width: PetImageWidth): Promise<Uint8Array | null> {
+    const original = await this.storage.get(storageKey);
+    if (!original) return null;
+    try {
+      const bytes = await this.resizer.toWebp(original, width);
+      await this.storage.put(key, bytes, "image/webp");
+      return bytes;
+    } catch (error) {
+      this.onWarning("pet image could not be resized", error);
+      return null;
+    }
+  }
+
   private async discardFile(storageKey: string): Promise<void> {
     try {
-      await this.storage.delete(storageKey);
+      await Promise.all([storageKey, ...petImageWidths.map((width) => variantKey(storageKey, width))].map((key) => this.storage.delete(key)));
     } catch (error) {
-      this.onOrphanedFile(error);
+      this.onWarning("pet image file could not be deleted", error);
     }
   }
 
@@ -203,6 +238,8 @@ export class PetService {
     throw conflict("No se pudo generar una dirección única, inténtalo de nuevo", "slug_retry_exhausted");
   }
 }
+
+const variantKey = (storageKey: string, width: PetImageWidth) => storageKey.replace(/\.\w+$/, `.w${width}.webp`);
 
 const statusChanged = () => conflict("El estado de la mascota cambió mientras tanto. Actualiza e inténtalo de nuevo", "status_changed");
 

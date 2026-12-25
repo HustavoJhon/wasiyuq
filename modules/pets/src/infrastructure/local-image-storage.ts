@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import type { PetImageStorage } from "../application/ports";
 
@@ -21,7 +21,15 @@ export class LocalImageStorage implements PetImageStorage {
   async put(key: string, bytes: Uint8Array): Promise<void> {
     const path = this.path(key);
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, bytes, { flag: "wx" });
+    // Written aside and renamed, so a concurrent read never sees half a file.
+    const partial = `${path}.${crypto.randomUUID()}.tmp`;
+    try {
+      await writeFile(partial, bytes);
+      await rename(partial, path);
+    } catch (error) {
+      await rm(partial, { force: true });
+      throw error;
+    }
   }
 
   async get(key: string): Promise<Uint8Array | null> {
