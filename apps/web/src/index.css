@@ -2,62 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * WASIYUQ palette: near-white neutrals and a single accent, the forest green of the WASIYUQ logo (#2D6A4F).
+ * The interface is light by design; every text/background pair used below meets WCAG AA (4.5:1).
+ */
 @layer base {
   :root {
-    --background: 36 33% 98%;
-    --foreground: 20 14% 12%;
+    color-scheme: light;
+    --background: 60 9% 99%;
+    --foreground: 150 8% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 20 14% 12%;
-    --primary: 16 65% 42%;
-    --primary-foreground: 36 33% 98%;
-    --secondary: 30 20% 92%;
-    --secondary-foreground: 20 14% 16%;
-    --muted: 30 18% 94%;
-    --muted-foreground: 20 8% 38%;
-    --accent: 30 24% 90%;
-    --accent-foreground: 20 14% 16%;
-    --destructive: 0 70% 45%;
+    --card-foreground: 150 8% 10%;
+    --primary: 153 40% 30%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 80 8% 94%;
+    --secondary-foreground: 150 8% 15%;
+    --muted: 75 10% 96%;
+    --muted-foreground: 140 3% 40%;
+    --accent: 80 8% 94%;
+    --accent-foreground: 150 8% 15%;
+    --destructive: 0 68% 44%;
     --destructive-foreground: 0 0% 100%;
-    --success: 152 55% 32%;
+    --success: 154 58% 27%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 40%;
+    --warning: 32 90% 32%;
     --warning-foreground: 0 0% 100%;
-    --border: 28 16% 86%;
-    --input: 28 16% 80%;
-    --ring: 16 65% 42%;
-    --radius: 0.6rem;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background: 20 14% 8%;
-      --foreground: 30 20% 94%;
-      --card: 20 12% 11%;
-      --card-foreground: 30 20% 94%;
-      --primary: 18 72% 58%;
-      --primary-foreground: 20 14% 8%;
-      --secondary: 20 10% 18%;
-      --secondary-foreground: 30 20% 94%;
-      --muted: 20 10% 16%;
-      --muted-foreground: 28 10% 66%;
-      --accent: 20 10% 20%;
-      --accent-foreground: 30 20% 94%;
-      --destructive: 0 65% 55%;
-      --destructive-foreground: 0 0% 100%;
-      --success: 152 45% 45%;
-      --success-foreground: 20 14% 8%;
-      --warning: 38 90% 55%;
-      --warning-foreground: 20 14% 8%;
-      --border: 20 10% 22%;
-      --input: 20 10% 28%;
-      --ring: 18 72% 58%;
-    }
+    --border: 80 6% 89%;
+    --input: 90 4% 80%;
+    --ring: 153 40% 30%;
+    --radius: 0.75rem;
   }
 
   * {
     @apply border-border;
   }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss03";
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer utilities {
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
