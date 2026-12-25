@@ -5,14 +5,14 @@ import { conflict } from "./errors";
  * Pet state machine (docs/domain/STATE_MACHINES.md §1).
  *
  * `manual`: staff pausing or resuming the publication. `adoption`: transitions owned by the adoption workflow
- * (application submitted, approved, rejected, cancelled). The API only ever uses `manual`; the adoption transitions
- * are defined here because the rule belongs to the pet, and will be driven by modules/adoptions.
+ * (approved, handed over, fallen through). They are defined here because the rule belongs to the pet, and driven by
+ * modules/adoptions through `PetAdoptionGateway`. A pet whose adoption falls through comes back reserved, not published.
  */
 export type TransitionTrigger = "manual" | "adoption";
 
 const transitions: Record<TransitionTrigger, Record<PetStatus, readonly PetStatus[]>> = {
   manual: { available: ["withheld"], withheld: ["available"], in_process: [], adopted: [] },
-  adoption: { available: ["in_process"], in_process: ["adopted", "available"], withheld: [], adopted: [] },
+  adoption: { available: ["in_process"], withheld: ["in_process"], in_process: ["adopted", "withheld"], adopted: [] },
 };
 
 export function canTransition(from: PetStatus, to: PetStatus, trigger: TransitionTrigger): boolean {
@@ -29,7 +29,7 @@ export function assertTransition(from: PetStatus, to: PetStatus, trigger: Transi
  */
 export type AdoptionActivity = "none" | "active" | "unknown";
 
-const ACTIVE_ADOPTION = "Tiene un proceso de adopción en curso. Ciérralo antes de continuar";
+const ACTIVE_ADOPTION = "Tiene solicitudes de adopción abiertas. Ciérralas antes de continuar";
 
 /** Decision 3B. Deleting loses the pet for the organization, so it needs proof that no adoption depends on it. */
 export function assertCanDelete(status: PetStatus, activity: AdoptionActivity): void {

@@ -23,7 +23,7 @@ describe("pet status machine", () => {
   });
 
   test("the adoption workflow owns in_process and adopted, exactly as documented", () => {
-    expect(allowed("adoption")).toEqual(["available->in_process", "in_process->adopted", "in_process->available"]);
+    expect(allowed("adoption")).toEqual(["available->in_process", "in_process->adopted", "in_process->withheld", "withheld->in_process"]);
   });
 
   test("adopted is terminal and invalid transitions explain themselves", () => {

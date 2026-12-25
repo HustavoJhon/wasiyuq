@@ -6,5 +6,6 @@ export type { PetAuthorizer, PetImageResizer, PetImageStorage, PetRepository, Pu
 export { adoptionsUnavailable, type AdoptionProcesses } from "./application/ports";
 export { PetService, type PetInput } from "./application/pet-service";
 export { DrizzlePetRepository } from "./infrastructure/drizzle-pet-repository";
+export { PetAdoptionGateway, type AdoptablePet } from "./infrastructure/pet-adoption-gateway";
 export { BunImageResizer } from "./infrastructure/bun-image-resizer";
 export { LocalImageStorage } from "./infrastructure/local-image-storage";

@@ -9,7 +9,7 @@ export {
   type DatabaseConfig,
   type DatabaseTarget,
 } from "./config";
-export { createDatabase, type Database, type DatabaseHandle, type Schema } from "./client";
+export { createDatabase, type Database, type DatabaseHandle, type Schema, type Transaction } from "./client";
 export { checkDatabaseHealth, type DatabaseHealth } from "./health";
 export {
   defaultMigrationsFolder,

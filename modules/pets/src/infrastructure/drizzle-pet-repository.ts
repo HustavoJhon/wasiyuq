@@ -1,9 +1,11 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn, type PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { organizations, petEvents, petImages, pets, petSlugs, users, type Database } from "@wasiyuq/db";
+import { organizations, petEvents, petImages, pets, petSlugs, users, type Database, type Transaction } from "@wasiyuq/db";
 import { isUuid, petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
 import {
+  adoptionsUnavailable,
   SlugTakenError,
+  type AdoptionProcesses,
   type CatalogFilters,
   type OrganizationPetFilters,
   type Page,
@@ -12,7 +14,7 @@ import {
   type PublishedPet,
 } from "../application/ports";
 import type { Pet, PetImage, PetProfile } from "../domain/pet";
-import { LISTED_STATUS } from "../domain/status";
+import { LISTED_STATUS, type AdoptionActivity } from "../domain/status";
 
 // The internal health notes never leave the database unless asked for by name.
 const { medicalNotes: _internal, ...petColumns } = getTableColumns(pets);
@@ -83,8 +85,6 @@ const newestFirst = (sort: "recent" | "oldest") => (sort === "oldest" ? [asc(pet
 const galleryOrder = (table: Record<"position" | "createdAt" | "id", AnyPgColumn>) => [asc(table.position), asc(table.createdAt), asc(table.id)];
 const offsetOf = ({ page, perPage }: Page) => (page - 1) * perPage;
 
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-
 /**
  * Reserve the slug for this pet forever, or fail if it belongs, or ever belonged, to another one. A concurrent
  * transaction claiming the same slug makes the insert wait, so exactly one of them wins.
@@ -107,7 +107,10 @@ async function translateSlugClash<T>(work: Promise<T>): Promise<T> {
 
 /** `organizations` is only read here, to publish the owner's name and to hide pets of archived organizations. */
 export class DrizzlePetRepository implements PetRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly adoptions: AdoptionProcesses = adoptionsUnavailable,
+  ) {}
 
   private async imagesOf(petIds: string[]): Promise<Map<string, PetImage[]>> {
     const byPet = new Map<string, PetImage[]>(petIds.map((id) => [id, []]));
@@ -212,27 +215,41 @@ export class DrizzlePetRepository implements PetRepository {
     return rows.length > 0;
   }
 
-  /** Apply the change only if the pet still matches, and leave a record of who made it. */
-  private async withEvent(action: "archived" | "restored" | "deleted", petId: string, actorId: string, set: PgUpdateSetSource<typeof pets>, where: SQL | undefined) {
+  /** Lock the pet, decide the change knowing its adoptions, and leave a record of who made it. */
+  private async withEvent(
+    action: "archived" | "restored" | "deleted",
+    petId: string,
+    actorId: string,
+    where: SQL | undefined,
+    change: (status: PetStatus, activity: AdoptionActivity) => PgUpdateSetSource<typeof pets>,
+  ) {
     return this.db.transaction(async (tx) => {
-      const rows = await tx.update(pets).set(set).where(where).returning({ id: pets.id });
-      if (rows.length === 0) return false;
+      const [pet] = await tx.select({ status: pets.status }).from(pets).where(where).for("update");
+      if (!pet) return false;
+      await tx.update(pets).set(change(pet.status as PetStatus, await this.adoptions.activityOf(petId, tx))).where(eq(pets.id, petId));
       await tx.insert(petEvents).values({ petId, action, actorId });
       return true;
     });
   }
 
-  async archive(organizationId: string, petId: string, actorId: string, from: PetStatus, to: PetStatus) {
-    const change = { archivedAt: new Date(), archivedBy: actorId, status: to };
-    return this.withEvent("archived", petId, actorId, change, and(activePet(organizationId, petId), eq(pets.status, from)));
+  async archive(organizationId: string, petId: string, actorId: string, decide: (status: PetStatus, activity: AdoptionActivity) => PetStatus) {
+    return this.withEvent("archived", petId, actorId, activePet(organizationId, petId), (status, activity) => ({
+      status: decide(status, activity),
+      archivedAt: new Date(),
+      archivedBy: actorId,
+    }));
   }
 
   async restore(organizationId: string, petId: string, actorId: string) {
-    return this.withEvent("restored", petId, actorId, { archivedAt: null, archivedBy: null }, and(ownPet(organizationId, petId), isNotNull(pets.archivedAt)));
+    const archived = and(ownPet(organizationId, petId), isNotNull(pets.archivedAt));
+    return this.withEvent("restored", petId, actorId, archived, () => ({ archivedAt: null, archivedBy: null }));
   }
 
-  async softDelete(organizationId: string, petId: string, actorId: string, from: PetStatus) {
-    return this.withEvent("deleted", petId, actorId, { deletedAt: new Date() }, and(ownPet(organizationId, petId), eq(pets.status, from)));
+  async softDelete(organizationId: string, petId: string, actorId: string, guard: (status: PetStatus, activity: AdoptionActivity) => void) {
+    return this.withEvent("deleted", petId, actorId, ownPet(organizationId, petId), (status, activity) => {
+      guard(status, activity);
+      return { deletedAt: new Date() };
+    });
   }
 
   async addImage(organizationId: string, petId: string, image: Omit<PetImage, "id">, guard: (imageCount: number) => void) {
