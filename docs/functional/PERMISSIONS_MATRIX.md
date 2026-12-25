@@ -34,7 +34,7 @@
 | Equipo | `team:update`, `team:delete` |
 | Miembros | `member:add`, `member:update`, `member:remove` |
 | Invitaciones | `invitation:create`, `invitation:cancel` |
-| Mascotas | `pets:view`, `pets:create`, `pets:update`, `pets:delete` |
+| Mascotas | `pets:view`, `pets:create`, `pets:update`, `pets:delete` (en 2.0, además, `pets:view-health-notes` y `pets:update-health-notes`: ver `AUTHORIZATION_RBAC.md`) |
 | Adopciones | `adoptions:view`, `adoptions:update-status`, `adoptions:generate-docs` |
 | Seguimientos | `follow-ups:view`, `follow-ups:create`, `follow-ups:update` |
 | Blog | `blog:view`, `blog:create`, `blog:update`, `blog:delete` |

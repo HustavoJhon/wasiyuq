@@ -46,6 +46,12 @@ Registro de decisiones con su motivo y la prueba que las respalda. Varias surgie
 | S-39 | Los espacios personales se publican como «Particular», sin nombre ni contacto | Exposición de datos personales | `pet-service.test.ts` |
 | S-40 | En desarrollo la API escucha solo en `127.0.0.1` | Exposición del entorno local a la red | `server.ts` |
 | S-41 | El sembrado de demostración reutiliza las salvaguardas de migración (local, no producción, base autorizada) y solo añade datos | Cuentas de contraseña conocida o datos ficticios en una base real | `seed-demo.ts` |
+| S-42 | La ficha de una mascota reservada se reduce en el servidor (`PetService`), con un contrato estricto; sus otras fotos no se sirven | Exposición de contacto e historia por la API aunque la web los oculte | `pets-api.test.ts` («reserved pets…»), E2E |
+| S-43 | Las notas internas de salud no forman parte de `Pet`: las consultas no leen la columna salvo dos métodos con permisos propios. No se buscan, no se listan y la web no las guarda al salir | Fuga por un campo añadido por descuido, una búsqueda o una caché | `pets-api.test.ts` («internal health notes…», 8 roles), E2E (respuestas recibidas por el navegador) |
+| S-44 | API privada con `no-store`; pública y fotos con `no-cache`; la visibilidad se comprueba antes de responder 304 | Copias visibles después de reservar, archivar o eliminar | `pets-api.test.ts` |
+| S-45 | Eliminar una mascota se rechaza si no se puede comprobar que no tiene adopciones; el cambio es condicional al estado comprobado | Pérdida de trazabilidad por ausencia del módulo o por concurrencia | `pet-service.test.ts` |
+| S-46 | Una dirección pertenece a una sola mascota para siempre y no puede tener forma de id | Que otra organización se quede con los enlaces compartidos de una mascota | `pet-service.test.ts`, `pets-api.test.ts` |
+| S-47 | `/ready` usa una conexión propia, comparte la comprobación entre peticiones simultáneas y la renueva si se bloquea | Falsos 503 con el pool ocupado o tras inactividad; agotar conexiones desde un endpoint público | `outages.test.ts` |
 
 ## Riesgos aceptados / pendientes
 
@@ -84,3 +90,14 @@ Desde la revisión anterior se publicaron avisos nuevos: 12 al empezar la fase (
 | `better-auth` <1.7.16 | alta | Afecta a la verificación de números de teléfono, función que no se usa | Actualizar en un cambio propio, con las pruebas de compatibilidad de hashes |
 | `hono` <4.13.26 | baja | Adaptadores de AWS Lambda, no usados | Actualizar cuando el parche cumpla los 14 días |
 | `terser`, `esbuild`, `glob`, `minimatch`, `node-forge` | moderada/baja | Herramientas de compilación y CLI móvil | Revisar en la próxima actualización |
+
+## Auditoría de dependencias (Fase 4.2, 2026-12-25)
+
+**Aviso alto resuelto.** GHSA-q747-mqgr-4gh7: `better-auth` >=0.4.12 <1.7.16, un número de teléfono podía reclamarse antes de verificarlo. El proyecto tenía 1.7.15 en `apps/web` y `modules/identity`. El código vulnerable (`plugins/phone-number`) estaba instalado, pero no se usaba: solo hay email con contraseña y Google opcional. Se actualizó igualmente a **1.7.30**, y se repitieron las pruebas de hashes, sesiones, verificación y recuperación, también en el navegador con correo real.
+
+Quedan 8 avisos, ninguno alto ni crítico:
+
+| Paquete | Severidad | Impacto en WASIYUQ | Acción |
+|---|---|---|---|
+| `hono` <4.13.26 | baja | Adaptadores de AWS Lambda, no usados | 4.13.26 se publicó el 2026-12-12: se podrá instalar al cumplir 14 días |
+| `terser`, `esbuild`, `glob`, `minimatch`, `node-forge` | moderada/baja | Herramientas de compilación, migraciones y CLI móvil | Dependen de Vite, drizzle-kit y Expo; revisar en la próxima actualización |

@@ -102,3 +102,15 @@ Las filas F-AUTH-01…07 indican el estado 2.0 tras "→". Trazabilidad a implem
 | F-PET-03 | CRUD global de administración | Pendiente de decisión de alcance | — |
 | Transversal | Aislamiento entre organizaciones | Id de organización en cada consulta del repositorio + `authorize` | `pet-service.test.ts`, `pets-api.test.ts` (ambas rutas, todas las operaciones), E2E |
 | Transversal | Permisos `pets:*` por rol | `OrganizationService.authorize` | `pets-api.test.ts` (los 8 roles) |
+
+## Actualización Fase 4.2 (2026-12-25)
+
+| ID | Requisito | Código 2.0 | Pruebas |
+|---|---|---|---|
+| BR-PET-06 (1B) | Ficha mínima de mascotas reservadas | `PetService.getPublished`, `findPublishedImage`, `reservedPetSchema`, `routes/pet-detail.tsx` | `pets-api.test.ts`, `pet-service.test.ts`, E2E |
+| BR-PET-07 (2C) | Resumen público y notas internas | `getHealthNotes/updateHealthNotes`, `roles.ts`, `routes/pet-editor.tsx` | `pets-api.test.ts` (8 roles), `domain.test.ts` de organizations, E2E |
+| BR-PET-08 (3B) | Eliminación solo con garantías | `assertCanDelete`, puerto `AdoptionProcesses` | `pet-service.test.ts` (adoptada, proceso activo, sin comprobar, concurrencia), `pets-api.test.ts` |
+| BR-PET-09 (3B) | Archivo y restauración | `PetService.archive/restore`, `pet_events` | `pet-service.test.ts`, `pets-api.test.ts`, E2E |
+| BR-PET-10 (4C) | Direcciones permanentes | `pet_slugs`, `routes/public-pets.ts`, `apps/web/server/pet-redirects.ts` | `pet-service.test.ts`, `pets-api.test.ts`, `pet-redirects.test.ts`, E2E |
+| Transversal | Readiness y recuperación de PostgreSQL | `packages/db/src/{client,health}.ts` | `outages.test.ts`, `readiness.test.ts` |
+| Transversal | Análisis estático | `eslint.config.mjs`, `.github/workflows/lint.yml` | `bun run lint` |

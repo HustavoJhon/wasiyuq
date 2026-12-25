@@ -47,7 +47,9 @@ Este directorio contiene el expediente técnico y funcional generado a partir de
 
 > **Fase 4 (2026-12-25):** mascotas implementadas (catálogo público, ficha, gestión por organización, fotos) y nuevo sistema visual. Adopciones y seguimientos siguen pendientes. Ver [API_PETS_CONTRACT.md](technical/API_PETS_CONTRACT.md) y [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §18.
 
-> **Fase 4.1 (2026-12-25):** refinamiento de la experiencia de mascotas (fotos adaptadas, navegación continua, accesibilidad comprobada en E2E). Hay cuatro decisiones de negocio por tomar: [PET_POLICY_DECISIONS.md](business/PET_POLICY_DECISIONS.md). Ver [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §19.
+> **Fase 4.1 (2026-12-25):** refinamiento de la experiencia de mascotas (fotos adaptadas, navegación continua, accesibilidad comprobada en E2E). Ver [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §19.
+
+> **Fase 4.2 (2026-12-25):** políticas de mascotas confirmadas y aplicadas (reservadas, salud, archivo y enlaces permanentes), readiness robusta y lint real. Ver [PET_POLICY_DECISIONS.md](business/PET_POLICY_DECISIONS.md) y [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §20.
 
 ## Índice rápido
 
@@ -65,6 +67,7 @@ Este directorio contiene el expediente técnico y funcional generado a partir de
 - [Autorización y RBAC (Fase 3)](technical/AUTHORIZATION_RBAC.md)
 - [Contrato API de identidad y organizaciones](technical/API_IDENTITY_CONTRACT.md)
 - [Contrato API de mascotas (Fase 4)](technical/API_PETS_CONTRACT.md)
+- [Decisiones de negocio de mascotas (Fase 4.2)](business/PET_POLICY_DECISIONS.md)
 - [Decisiones de seguridad](technical/SECURITY_DECISIONS.md)
 - [Seguridad de autenticación y hash de contraseñas (Fase 3.1)](technical/AUTHENTICATION_SECURITY.md)
 - [Envío de correo transaccional (Fase 3.1)](technical/EMAIL_DELIVERY.md)

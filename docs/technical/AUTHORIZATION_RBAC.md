@@ -8,7 +8,7 @@
 | Nivel | Mecanismo | Alcance |
 |---|---|---|
 | **Plataforma** | `users.platform_role` ∈ {`user`, `platform_admin`} | Endpoints `/api/v1/admin/*` (listar usuarios, suspender/reactivar). |
-| **Organización** | `organization_memberships.role` (8 roles) → 31 permisos | Toda acción sobre recursos de una organización. |
+| **Organización** | `organization_memberships.role` (8 roles) → 33 permisos | Toda acción sobre recursos de una organización. |
 
 - **Sin bypass por email** (el legacy trataba `hustavojhon@gmail.com` como super admin). El rol de plataforma se concede con la CLI `bun run --filter @wasiyuq/api admin:grant -- <email> [--revoke]`.
 - **Los administradores de plataforma no heredan permisos en organizaciones** (el legacy les permitía entrar a cualquier panel de equipo). Consecuencia: un administrador que necesite operar en una organización debe ser miembro de ella. Requiere validación con negocio.
@@ -25,6 +25,8 @@ Nivel = legacy `TeamRole::level()`; se usa para impedir escaladas.
 | `invitation:create/cancel` | ✓ | ✓ | ✓ | | | | | |
 | `pets:view` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | `pets:create/update/delete` | ✓ | ✓ | ✓ | | ✓ | | | |
+| `pets:view-health-notes` | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+| `pets:update-health-notes` | ✓ | ✓ | ✓ | | ✓ | | | |
 | `adoptions:view` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | `adoptions:update-status`, `adoptions:generate-docs` | ✓ | ✓ | ✓ | ✓ | | | | |
 | `follow-ups:view` | ✓ | ✓ | ✓ | ✓ | | | | ✓ |

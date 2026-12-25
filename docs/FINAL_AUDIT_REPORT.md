@@ -189,3 +189,15 @@ Detalle: `docs/modernization/TARGET_STACK.md`, `docs/modernization/TARGET_ARCHIT
 - **Pruebas:** 236 automatizadas (validation 12, api-client 4, db 31, web 24, organizations 36, identity 59, pets 24, api 46) y 14 E2E. `lint` sigue siendo un marcador. La prueba de tiempos de registro de `identity` puede fallar si la máquina está saturada.
 - **Decisiones de negocio:** cuatro propuestas sin aplicar en [`PET_POLICY_DECISIONS.md`](business/PET_POLICY_DECISIONS.md).
 - **Sin cambios en:** esquema de base de datos, permisos ni datos de demostración. Sin despliegue.
+
+## 20. Resultado Fase 4.2 (políticas de mascotas y endurecimiento técnico, 2026-12-25)
+- **Políticas confirmadas y aplicadas** (1B, 2C, 3B, 4C): [`PET_POLICY_DECISIONS.md`](business/PET_POLICY_DECISIONS.md). Ficha mínima de reservadas, resumen de salud público y notas internas con permisos, archivo en lugar de eliminación, y direcciones permanentes con redirección 301.
+- **Base de datos:** migraciones aditivas `0002_pet_slugs`, `0003_pet_health_summary` y `0004_pet_archive`, aplicadas en desarrollo y test. Sin cascadas. Los textos de salud existentes pasaron a ser internos.
+- **Permisos:** de 31 a 33 (`pets:view-health-notes`, `pets:update-health-notes`).
+- **Eliminar mascotas** queda bloqueado hasta que exista Adopciones: el contrato `AdoptionProcesses` responde «desconocido» y el servidor lo rechaza.
+- **503 de `/ready`:** el pool cerraba sus conexiones a los 30 s sin uso, y la comprobación necesitó abrir una justo cuando el disco del equipo estaba detenido (PostgreSQL registró una sincronización de 16 s). La secuencia se reproduce con un proxy que bloquea conexiones nuevas (mismo 503 a los 2 s); no se pudo reproducir solo con carga de disco, así que el paso exacto que se bloqueó aquel día es una inferencia. Se encontró además otro fallo: con el pool ocupado, `/ready` respondía 503 con la base sana. Ahora usa una conexión propia y permanente; el límite de 2 s **no** se amplió. Con un reinicio real de PostgreSQL bajo carga hubo unos 0,4 s de errores y todas las peticiones posteriores (262) fueron correctas, sin reiniciar la API.
+- **Better Auth** 1.7.15 → 1.7.30: resuelve el único aviso alto. Quedan 8, moderados o bajos (`SECURITY_DECISIONS.md`).
+- **Lint real:** ESLint con reglas basadas en tipos en los 18 paquetes y en CI. Sustituye al marcador `echo`. La primera ejecución dio unos 215 avisos, todos resueltos: la mayoría en el código, y en las pruebas con una excepción limitada a ellas (leen JSON sin tipo para comprobarlo). Los scripts `format` siguen siendo marcadores.
+- **Rendimiento:** código inicial de 200 a 189 KB comprimidos, al cargar el panel y las notificaciones solo tras iniciar sesión. Las fotos del catálogo pesan lo mismo; al recargar se confirman con 304 (8 KB en total).
+- **Pruebas:** 253 automatizadas (validation 12, api-client 4, db 35, web 25, organizations 36, identity 59, pets 33, api 49) y 16 E2E.
+- **Sin cambios en:** bases de datos originales, respaldos y volúmenes. No se implementaron adopciones ni seguimientos. Sin despliegue.
