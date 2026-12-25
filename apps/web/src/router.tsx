@@ -1,15 +1,21 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/app-shell";
+import { PublicLayout } from "./components/public-layout";
 import { Alert, AlertDescription } from "./components/ui/alert";
 import { Button } from "./components/ui/button";
 import { errorMessage, isUnauthenticated, meQuery } from "./lib/api";
+import { parseCatalogSearch, parseManagementSearch } from "./lib/pets";
 import { AdminUsersPage } from "./routes/admin-users";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./routes/auth";
 import { HomePage } from "./routes/home";
 import { InvitationPage } from "./routes/invitation";
 import { OrganizationSettingsPage } from "./routes/organization-settings";
 import { OrganizationsPage } from "./routes/organizations";
+import { OrganizationPetsPage } from "./routes/organization-pets";
+import { PetDetailPage } from "./routes/pet-detail";
+import { EditPetPage, NewPetPage } from "./routes/pet-editor";
+import { PetsCatalogPage } from "./routes/pets-catalog";
 import { ProfilePage } from "./routes/profile";
 
 interface RouterContext {
@@ -36,7 +42,7 @@ function NotFound() {
       <div className="grid gap-3 text-center">
         <h1 className="text-2xl font-semibold">Página no encontrada</h1>
         <Button asChild variant="outline">
-          <Link to="/app">Volver al inicio</Link>
+          <Link to="/mascotas">Ver mascotas</Link>
         </Button>
       </div>
     </main>
@@ -59,7 +65,12 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   errorComponent: RouteError,
 });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", beforeLoad: () => { throw redirect({ to: "/app" }); } });
+const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", beforeLoad: () => { throw redirect({ to: "/mascotas" }); } });
+
+/** Anonymous pages. Paths kept from the legacy site (docs/technical/API_CATALOG.md). */
+const publicRoute = createRoute({ getParentRoute: () => rootRoute, id: "public", component: PublicLayout });
+const catalogRoute = createRoute({ getParentRoute: () => publicRoute, path: "/mascotas", validateSearch: parseCatalogSearch, component: PetsCatalogPage });
+const petDetailRoute = createRoute({ getParentRoute: () => publicRoute, path: "/mascotas/$slug", component: PetDetailPage });
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -98,6 +109,14 @@ const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", compo
 const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "/profile", component: ProfilePage });
 const organizationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations", component: OrganizationsPage });
 const organizationRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId", component: OrganizationSettingsPage });
+const organizationPetsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/organizations/$orgId/pets",
+  validateSearch: parseManagementSearch,
+  component: OrganizationPetsPage,
+});
+const newPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/new", component: NewPetPage });
+const editPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/$petId", component: EditPetPage });
 const adminUsersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/users",
@@ -110,16 +129,17 @@ const adminUsersRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  publicRoute.addChildren([catalogRoute, petDetailRoute]),
   loginRoute,
   registerRoute,
   forgotRoute,
   resetRoute,
   invitationRoute,
-  appRoute.addChildren([homeRoute, profileRoute, organizationsRoute, organizationRoute, adminUsersRoute]),
+  appRoute.addChildren([homeRoute, profileRoute, organizationsRoute, organizationRoute, organizationPetsRoute, newPetRoute, editPetRoute, adminUsersRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent" });
+  return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", scrollRestoration: true });
 }
 
 declare module "@tanstack/react-router" {

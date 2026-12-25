@@ -85,7 +85,7 @@ function Sessions() {
             <AlertDescription>{errorMessage(error)}</AlertDescription>
           </Alert>
         )}
-        <ul className="divide-y rounded-md border">
+        <ul className="min-w-0 divide-y rounded-lg border">
           {data?.sessions.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <div className="min-w-0">
@@ -116,8 +116,8 @@ function Sessions() {
 
 export function ProfilePage() {
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Mi perfil</h1>
+    <div className="grid gap-12">
+      <h1 className="text-title">Mi perfil</h1>
       <ProfileForm />
       <Sessions />
     </div>

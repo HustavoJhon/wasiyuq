@@ -11,13 +11,23 @@ import {
   organizationDetailSchema,
   organizationPermissionSchema,
   organizationRoleSchema,
+  organizationPetsResponseSchema,
   organizationSchema,
+  petImageSchema,
+  petSchema,
+  publicPetSchema,
+  publicPetsResponseSchema,
   sessionSummarySchema,
   type AccountStatus,
   type ApiErrorCode,
   type CreateInvitationRequest,
+  type CreatePetRequest,
+  type ManualPetStatus,
+  type OrganizationPetsQuery,
   type OrganizationRole,
+  type PublicPetsQuery,
   type UpdateOrganizationRequest,
+  type UpdatePetRequest,
   type UpdateProfileRequest,
 } from "@wasiyuq/validation";
 
@@ -57,6 +67,11 @@ export type RoleCatalog = z.infer<typeof roleCatalogSchema>["roles"];
 const authProvidersSchema = z.object({ emailPassword: z.boolean(), google: z.boolean() });
 export type AuthProviders = z.infer<typeof authProvidersSchema>;
 
+function queryString(query: Record<string, unknown>): string {
+  const entries = Object.entries(query).filter(([, value]) => value !== undefined && value !== "" && value !== null);
+  return entries.length ? `?${new URLSearchParams(entries.map(([key, value]) => [key, String(value)]))}` : "";
+}
+
 /** Typed client for the WASIYUQ API. Cookies are sent automatically (same-origin credentials). */
 export function createApiClient(options: ApiClientOptions = {}) {
   const baseUrl = options.baseUrl ?? "";
@@ -68,8 +83,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
       res = await doFetch(`${baseUrl}${path}`, {
         method,
         credentials: "same-origin",
-        headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        // Files are sent as they are; everything else is JSON.
+        headers: body === undefined ? undefined : { "content-type": body instanceof Blob ? body.type || "application/octet-stream" : "application/json" },
+        body: body === undefined || body instanceof Blob ? (body as Blob | undefined) : JSON.stringify(body),
       });
     } catch {
       throw new ApiClientError(0, "INTERNAL_ERROR", "No se pudo conectar con el servidor");
@@ -87,6 +103,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
   }
 
   const v1 = "/api/v1";
+  const petsOf = (organizationId: string) => `${v1}/organizations/${organizationId}/pets`;
+  const petResponse = z.object({ pet: petSchema });
   return {
     authProviders: () => call("GET", "/api/public/auth-providers", authProvidersSchema),
     me: () => call("GET", `${v1}/me`, meResponseSchema),
@@ -117,6 +135,20 @@ export function createApiClient(options: ApiClientOptions = {}) {
     previewInvitation: (token: string) => call("GET", `${v1}/invitations/${encodeURIComponent(token)}`, invitationPreviewSchema),
     acceptInvitation: (token: string) =>
       call("POST", `${v1}/invitations/${encodeURIComponent(token)}/accept`, z.object({ organizationId: z.string() }), {}),
+
+    publicPets: (query: PublicPetsQuery = {}) => call("GET", `${v1}/public/pets${queryString(query)}`, publicPetsResponseSchema),
+    publicPet: (slug: string) => call("GET", `${v1}/public/pets/${encodeURIComponent(slug)}`, z.object({ pet: publicPetSchema })),
+
+    pets: (orgId: string, query: OrganizationPetsQuery = {}) => call("GET", `${petsOf(orgId)}${queryString(query)}`, organizationPetsResponseSchema),
+    pet: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}`, petResponse),
+    createPet: (orgId: string, input: CreatePetRequest) => call("POST", petsOf(orgId), petResponse, input),
+    updatePet: (orgId: string, petId: string, changes: UpdatePetRequest) => call("PATCH", `${petsOf(orgId)}/${petId}`, petResponse, changes),
+    changePetStatus: (orgId: string, petId: string, status: ManualPetStatus) => call("PUT", `${petsOf(orgId)}/${petId}/status`, petResponse, { status }),
+    deletePet: (orgId: string, petId: string) => call("DELETE", `${petsOf(orgId)}/${petId}`, null),
+    addPetImage: (orgId: string, petId: string, file: Blob) => call("POST", `${petsOf(orgId)}/${petId}/images`, z.object({ image: petImageSchema }), file),
+    reorderPetImages: (orgId: string, petId: string, imageIds: string[]) =>
+      call("PUT", `${petsOf(orgId)}/${petId}/images/order`, petResponse, { imageIds }),
+    removePetImage: (orgId: string, petId: string, imageId: string) => call("DELETE", `${petsOf(orgId)}/${petId}/images/${imageId}`, null),
 
     adminUsers: (limit = 50, offset = 0) =>
       call("GET", `${v1}/admin/users?limit=${limit}&offset=${offset}`, z.object({ users: z.array(adminUserSchema), limit: z.number(), offset: z.number() })),

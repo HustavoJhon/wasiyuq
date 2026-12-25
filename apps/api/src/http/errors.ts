@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { IdentityError } from "@wasiyuq/module-identity";
 import { OrganizationError } from "@wasiyuq/module-organizations";
+import { PetError } from "@wasiyuq/module-pets";
 import type { ApiErrorCode } from "@wasiyuq/validation";
 import { log } from "../logger";
 
@@ -14,6 +15,7 @@ const statusByCode: Record<ApiErrorCode, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
 };
@@ -43,7 +45,7 @@ export function errorResponse(c: Context, error: unknown) {
 
   if (error instanceof HttpError) {
     ({ code, message, issues } = error);
-  } else if (error instanceof OrganizationError || error instanceof IdentityError) {
+  } else if (error instanceof OrganizationError || error instanceof IdentityError || error instanceof PetError) {
     code = error.code;
     message = error.message;
     if (code === "FORBIDDEN") log("warn", "authorization denied", { path: c.req.routePath, reason: error.reason, userId: c.get("auth")?.user.id });

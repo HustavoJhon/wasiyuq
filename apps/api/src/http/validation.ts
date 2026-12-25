@@ -2,6 +2,14 @@ import type { Context } from "hono";
 import type { ZodTypeAny, z } from "zod";
 import { HttpError } from "./errors";
 
+function invalidInput(error: z.ZodError): HttpError {
+  return new HttpError(
+    "VALIDATION_FAILED",
+    "Datos inválidos",
+    error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+  );
+}
+
 /** Parse a JSON body with a Zod schema; invalid input → 400 VALIDATION_FAILED with field issues. */
 export async function parseBody<S extends ZodTypeAny>(c: Context, schema: S): Promise<z.output<S>> {
   let raw: unknown;
@@ -11,13 +19,14 @@ export async function parseBody<S extends ZodTypeAny>(c: Context, schema: S): Pr
     throw new HttpError("VALIDATION_FAILED", "El cuerpo de la solicitud debe ser JSON válido");
   }
   const result = schema.safeParse(raw);
-  if (!result.success) {
-    throw new HttpError(
-      "VALIDATION_FAILED",
-      "Datos inválidos",
-      result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
-    );
-  }
+  if (!result.success) throw invalidInput(result.error);
+  return result.data;
+}
+
+/** Parse the query string with a Zod schema; invalid values → 400 VALIDATION_FAILED. */
+export function parseQuery<S extends ZodTypeAny>(c: Context, schema: S): z.output<S> {
+  const result = schema.safeParse(c.req.query());
+  if (!result.success) throw invalidInput(result.error);
   return result.data;
 }
 

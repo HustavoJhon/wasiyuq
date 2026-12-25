@@ -1,11 +1,13 @@
 import type { Authentication, EmailDispatcher, IdentityService, IdentityUser } from "@wasiyuq/module-identity";
 import type { OrganizationService } from "@wasiyuq/module-organizations";
+import type { PetService } from "@wasiyuq/module-pets";
 
 /** Application services wired by the composition root (server.ts) and injected into routes. */
 export interface ApiServices {
   auth: Authentication;
   identity: IdentityService;
   organizations: OrganizationService;
+  pets: PetService;
   /** Background email delivery (verification, reset, invitations, security notices). */
   email: EmailDispatcher;
   /** Origins allowed to make cookie-authenticated, state-changing requests. */

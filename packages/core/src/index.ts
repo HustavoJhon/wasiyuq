@@ -1,1 +1,1 @@
-export const coreReady = true;
+export { nextAvailableSlug, slugify } from "./slug";

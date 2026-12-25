@@ -1,0 +1,261 @@
+import { and, asc, count, desc, eq, ilike, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
+import { organizations, petImages, pets, type Database } from "@wasiyuq/db";
+import { petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
+import {
+  SlugTakenError,
+  type CatalogFilters,
+  type OrganizationPetFilters,
+  type Page,
+  type PetChanges,
+  type PetRepository,
+  type PublishedPet,
+} from "../application/ports";
+import type { Pet, PetImage, PetProfile } from "../domain/pet";
+import { LISTED_STATUS } from "../domain/status";
+
+type PetRow = typeof pets.$inferSelect;
+type ImageRow = typeof petImages.$inferSelect;
+
+const toImage = (row: ImageRow): PetImage => ({
+  id: row.id,
+  storageKey: row.storageKey,
+  contentType: row.contentType as PetImageType,
+  byteSize: row.byteSize,
+  width: row.width,
+  height: row.height,
+});
+
+const toPet = (row: PetRow, images: PetImage[]): Pet => ({
+  id: row.id,
+  organizationId: row.organizationId,
+  name: row.name,
+  slug: row.slug,
+  species: row.species as PetSpecies,
+  breed: row.breed,
+  ageYears: row.ageYears,
+  ageMonths: row.ageMonths,
+  gender: row.gender as PetGender | null,
+  size: row.size as PetSize,
+  color: row.color,
+  description: row.description,
+  medicalNotes: row.medicalNotes,
+  status: row.status as PetStatus,
+  images,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
+
+const publisherColumns = {
+  kind: organizations.kind,
+  name: organizations.name,
+  city: organizations.city,
+  region: organizations.region,
+  bio: organizations.bio,
+  website: organizations.website,
+  phone: organizations.phone,
+};
+
+const notDeleted = isNull(pets.deletedAt);
+/** Visible to the public: not deleted, and its organization is not archived. */
+const published = and(notDeleted, isNull(organizations.archivedAt));
+const ownPet = (organizationId: string, petId: string) => and(eq(pets.id, petId), eq(pets.organizationId, organizationId), notDeleted);
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+/** Name or breed contains the text (legacy search). */
+const matches = (search: string | undefined): SQL | undefined => {
+  if (!search) return undefined;
+  const pattern = `%${escapeLike(search)}%`;
+  return or(ilike(pets.name, pattern), ilike(pets.breed, pattern));
+};
+const newestFirst = (sort: "recent" | "oldest") => (sort === "oldest" ? [asc(pets.createdAt), asc(pets.id)] : [desc(pets.createdAt), desc(pets.id)]);
+const offsetOf = ({ page, perPage }: Page) => (page - 1) * perPage;
+
+async function translateSlugClash<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    const cause = ((error as { cause?: unknown }).cause ?? error) as { code?: string; constraint_name?: string };
+    if (cause.code === "23505" && cause.constraint_name === "pets_slug_unique") throw new SlugTakenError();
+    throw error;
+  }
+}
+
+/** `organizations` is only read here, to publish the owner's name and to hide pets of archived organizations. */
+export class DrizzlePetRepository implements PetRepository {
+  constructor(private readonly db: Database) {}
+
+  private async imagesOf(petIds: string[]): Promise<Map<string, PetImage[]>> {
+    const byPet = new Map<string, PetImage[]>(petIds.map((id) => [id, []]));
+    if (petIds.length === 0) return byPet;
+    const rows = await this.db
+      .select()
+      .from(petImages)
+      .where(inArray(petImages.petId, petIds))
+      .orderBy(asc(petImages.position), asc(petImages.createdAt), asc(petImages.id));
+    for (const row of rows) byPet.get(row.petId)!.push(toImage(row));
+    return byPet;
+  }
+
+  async slugsStartingWith(base: string) {
+    const rows = await this.db.select({ slug: pets.slug }).from(pets).where(like(pets.slug, `${escapeLike(base)}%`));
+    return rows.map((row) => row.slug);
+  }
+
+  async create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }) {
+    const [row] = await translateSlugClash(this.db.insert(pets).values(input).returning());
+    return toPet(row!, []);
+  }
+
+  async find(organizationId: string, petId: string) {
+    const [row] = await this.db.select().from(pets).where(ownPet(organizationId, petId)).limit(1);
+    return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
+  }
+
+  async list(organizationId: string, filters: OrganizationPetFilters) {
+    const where = and(
+      eq(pets.organizationId, organizationId),
+      notDeleted,
+      filters.species && eq(pets.species, filters.species),
+      filters.status && eq(pets.status, filters.status),
+      matches(filters.search),
+    );
+    const [rows, [totals]] = await Promise.all([
+      this.db.select().from(pets).where(where).orderBy(...newestFirst(filters.sort)).limit(filters.perPage).offset(offsetOf(filters)),
+      this.db.select({ total: count() }).from(pets).where(where),
+    ]);
+    const images = await this.imagesOf(rows.map((row) => row.id));
+    return { pets: rows.map((row) => toPet(row, images.get(row.id)!)), total: totals!.total };
+  }
+
+  async countByStatus(organizationId: string) {
+    const rows = await this.db
+      .select({ status: pets.status, total: count() })
+      .from(pets)
+      .where(and(eq(pets.organizationId, organizationId), notDeleted))
+      .groupBy(pets.status);
+    const counts = Object.fromEntries(petStatuses.map((status) => [status, 0])) as Record<PetStatus, number>;
+    for (const row of rows) counts[row.status as PetStatus] = row.total;
+    return counts;
+  }
+
+  async update(organizationId: string, petId: string, changes: PetChanges) {
+    const [row] = await translateSlugClash(this.db.update(pets).set(changes).where(ownPet(organizationId, petId)).returning());
+    return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
+  }
+
+  async changeStatus(organizationId: string, petId: string, from: PetStatus, to: PetStatus) {
+    const rows = await this.db
+      .update(pets)
+      .set({ status: to })
+      .where(and(ownPet(organizationId, petId), eq(pets.status, from)))
+      .returning({ id: pets.id });
+    return rows.length > 0;
+  }
+
+  async softDelete(organizationId: string, petId: string) {
+    const rows = await this.db.update(pets).set({ deletedAt: new Date() }).where(ownPet(organizationId, petId)).returning({ id: pets.id });
+    return rows.length > 0;
+  }
+
+  async addImage(organizationId: string, petId: string, image: Omit<PetImage, "id">, guard: (imageCount: number) => void) {
+    return this.db.transaction(async (tx) => {
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      if (!pet) return null;
+      const [current] = await tx
+        .select({ total: count(), last: sql<number>`coalesce(max(${petImages.position}), -1)`.mapWith(Number) })
+        .from(petImages)
+        .where(eq(petImages.petId, petId));
+      guard(current!.total);
+      const [row] = await tx.insert(petImages).values({ ...image, petId, position: current!.last + 1 }).returning();
+      return toImage(row!);
+    });
+  }
+
+  async removeImage(organizationId: string, petId: string, imageId: string) {
+    return this.db.transaction(async (tx) => {
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      if (!pet) return null;
+      const [row] = await tx
+        .delete(petImages)
+        .where(and(eq(petImages.id, imageId), eq(petImages.petId, petId)))
+        .returning({ storageKey: petImages.storageKey });
+      return row?.storageKey ?? null;
+    });
+  }
+
+  async reorderImages(organizationId: string, petId: string, imageIds: string[], guard: (current: string[]) => void) {
+    return this.db.transaction(async (tx) => {
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      if (!pet) return false;
+      const rows = await tx.select({ id: petImages.id }).from(petImages).where(eq(petImages.petId, petId));
+      guard(rows.map((row) => row.id));
+      for (const [position, id] of imageIds.entries()) {
+        await tx.update(petImages).set({ position }).where(and(eq(petImages.id, id), eq(petImages.petId, petId)));
+      }
+      return true;
+    });
+  }
+
+  async searchCatalog(filters: CatalogFilters) {
+    const where = and(
+      published,
+      eq(pets.status, LISTED_STATUS),
+      filters.species && eq(pets.species, filters.species),
+      filters.size && eq(pets.size, filters.size),
+      filters.gender && eq(pets.gender, filters.gender),
+      matches(filters.search),
+    );
+    const [rows, [totals]] = await Promise.all([
+      this.db
+        .select({ pet: pets, publisher: publisherColumns })
+        .from(pets)
+        .innerJoin(organizations, eq(organizations.id, pets.organizationId))
+        .where(where)
+        .orderBy(...newestFirst(filters.sort))
+        .limit(filters.perPage)
+        .offset(offsetOf(filters)),
+      this.db.select({ total: count() }).from(pets).innerJoin(organizations, eq(organizations.id, pets.organizationId)).where(where),
+    ]);
+    const images = await this.imagesOf(rows.map((row) => row.pet.id));
+    return { pets: rows.map((row) => toPublished(row, images.get(row.pet.id)!)), total: totals!.total };
+  }
+
+  async countCatalogBySpecies() {
+    const rows = await this.db
+      .select({ species: pets.species, total: count() })
+      .from(pets)
+      .innerJoin(organizations, eq(organizations.id, pets.organizationId))
+      .where(and(published, eq(pets.status, LISTED_STATUS)))
+      .groupBy(pets.species);
+    const counts = Object.fromEntries(petSpecies.map((species) => [species, 0])) as Record<PetSpecies, number>;
+    for (const row of rows) counts[row.species as PetSpecies] = row.total;
+    return counts;
+  }
+
+  async findPublished(slug: string) {
+    const [row] = await this.db
+      .select({ pet: pets, publisher: publisherColumns })
+      .from(pets)
+      .innerJoin(organizations, eq(organizations.id, pets.organizationId))
+      .where(and(published, eq(pets.slug, slug)))
+      .limit(1);
+    return row ? toPublished(row, (await this.imagesOf([row.pet.id])).get(row.pet.id)!) : null;
+  }
+
+  async findPublishedImage(imageId: string) {
+    const [row] = await this.db
+      .select({ image: petImages })
+      .from(petImages)
+      .innerJoin(pets, eq(pets.id, petImages.petId))
+      .innerJoin(organizations, eq(organizations.id, pets.organizationId))
+      .where(and(published, eq(petImages.id, imageId)))
+      .limit(1);
+    return row ? toImage(row.image) : null;
+  }
+}
+
+type PublisherRow = Omit<PublishedPet["publisher"], "kind"> & { kind: string };
+const toPublished = (row: { pet: PetRow; publisher: PublisherRow }, images: PetImage[]): PublishedPet => ({
+  ...toPet(row.pet, images),
+  publisher: { ...row.publisher, kind: row.publisher.kind as OrganizationKind },
+});

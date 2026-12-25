@@ -20,6 +20,7 @@ import {
 import { createApp } from "./app";
 import type { ApiServices } from "./http/context";
 import { log } from "./logger";
+import { loadMediaRoot } from "./media";
 import { createServices } from "./services";
 
 type Env = Record<string, string | undefined>;
@@ -96,7 +97,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     if (env.NODE_ENV === "production") throw error;
   }
   if (database && authConfig) {
-    services = createServices(database, authConfig);
+    services = createServices(database, authConfig, { mediaRoot: loadMediaRoot(env) });
     if (authConfig.mail.smtp) void verifySmtp(authConfig);
     log("info", "identity services enabled", {
       googleOAuth: Boolean(authConfig.google),
@@ -111,6 +112,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   const trustProxy = authConfig?.trustProxy ?? false;
   const server = Bun.serve({
     port: options.port ?? Number(env.PORT ?? 3001),
+    // Development and test servers listen on loopback only; production binds to every interface unless HOST is set.
+    hostname: env.HOST || (env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
     fetch(request, bunServer) {
       // Always overwrite the client IP header: clients can never choose the key used for rate limiting.
       const headers = new Headers(request.headers);

@@ -2,3 +2,4 @@
 // After changing it run `bun run db:generate` and review the generated SQL in packages/db/migrations.
 export * from "./identity";
 export * from "./organizations";
+export * from "./pets";

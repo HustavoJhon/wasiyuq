@@ -45,6 +45,8 @@ Este directorio contiene el expediente técnico y funcional generado a partir de
 
 > **Fase 3.1 (2026-11-17):** endurecimiento sin desplegar: hash de contraseñas con concurrencia acotada y compatible (no bloqueaba el event loop), correo real por SMTP (Mailpit en desarrollo), registro sin enumeración, guardas de arranque en producción, Expo SDK 58 (sin avisos críticos) y E2E de navegador en el repositorio. Ver [AUTHENTICATION_SECURITY.md](technical/AUTHENTICATION_SECURITY.md) y [PRODUCTION_READINESS.md](technical/PRODUCTION_READINESS.md).
 
+> **Fase 4 (2026-12-25):** mascotas implementadas (catálogo público, ficha, gestión por organización, fotos) y nuevo sistema visual. Adopciones y seguimientos siguen pendientes. Ver [API_PETS_CONTRACT.md](technical/API_PETS_CONTRACT.md) y [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md) §18.
+
 ## Índice rápido
 
 - [Auditoría del repositorio](development/REPOSITORY_AUDIT.md)
@@ -60,6 +62,7 @@ Este directorio contiene el expediente técnico y funcional generado a partir de
 - [Autenticación (Fase 3)](technical/AUTHENTICATION.md)
 - [Autorización y RBAC (Fase 3)](technical/AUTHORIZATION_RBAC.md)
 - [Contrato API de identidad y organizaciones](technical/API_IDENTITY_CONTRACT.md)
+- [Contrato API de mascotas (Fase 4)](technical/API_PETS_CONTRACT.md)
 - [Decisiones de seguridad](technical/SECURITY_DECISIONS.md)
 - [Seguridad de autenticación y hash de contraseñas (Fase 3.1)](technical/AUTHENTICATION_SECURITY.md)
 - [Envío de correo transaccional (Fase 3.1)](technical/EMAIL_DELIVERY.md)

@@ -27,6 +27,8 @@ bun install
 cp .env.example .env
 docker compose --env-file .env -f infra/docker/docker-compose.yml up -d   # PostgreSQL on 127.0.0.1:55432 + Mailpit (UI http://127.0.0.1:58025)
 bun run --filter @wasiyuq/db db:migrate                                    # apply migrations to wasiyuq_dev
+bun run --filter @wasiyuq/api seed:demo                                    # optional: fictional demo data (prints the demo accounts)
+bun run dev --filter=@wasiyuq/api --filter=@wasiyuq/web                    # http://localhost:5173
 ```
 
 See [`infra/docker/README.md`](infra/docker/README.md) (start/stop/logs/reset) and
@@ -77,7 +79,9 @@ Auth docs: [`docs/technical/AUTHENTICATION.md`](docs/technical/AUTHENTICATION.md
 - Database foundation (PostgreSQL + Drizzle, Phase 2).
 - Identity & organizations (Phase 3): email/password sign-up, email verification, password recovery, sessions,
   optional Google OAuth (Better Auth), organizations, memberships, invitations and organization-scoped RBAC.
-  2FA and passkeys are deferred. Pets, adoptions and follow-ups are not implemented yet.
+  2FA and passkeys are deferred.
+- Pets (Phase 4): public catalog and detail pages, organization-scoped management with photos, fictional demo data
+  ([`docs/technical/API_PETS_CONTRACT.md`](docs/technical/API_PETS_CONTRACT.md)). Adoptions and follow-ups are not implemented yet.
 - Grant platform administration: `bun run --filter @wasiyuq/api admin:grant -- user@example.com`.
 - In development, emails (verification, reset, invitations, security notices) are delivered over SMTP to Mailpit
   (`MAIL_TRANSPORT=smtp`); `MAIL_TRANSPORT=console` prints them instead. Production requires a real SMTP provider and

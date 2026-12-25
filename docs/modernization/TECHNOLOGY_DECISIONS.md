@@ -112,6 +112,16 @@
 - **Decisión:** antigüedad mínima de 14 días por versión instalada (`bunfig.toml`, `minimumReleaseAge`); versiones exactas para librerías de seguridad (better-auth, nodemailer, zod); `bun install --frozen-lockfile` y Bun fijado en CI; CI falla ante avisos críticos y muestra el resto; actualizaciones directas antes que overrides.
 - **Aplicado:** Expo SDK 52 → 58 (React Native 0.88.1, React 19.3.0) en el workspace móvil (sin código), que eliminó el aviso crítico de `tar` y otros 33; avisos restantes documentados en `docs/technical/SECURITY_DECISIONS.md`.
 
+## ADR-015 — Fotos de mascotas (Fase 4, 2026-12-25)
+- **Decisión:** los bytes van a un puerto `PetImageStorage` con un adaptador de disco local; la base guarda solo referencia y metadatos. Se sube el archivo tal cual en el cuerpo de la petición y la API lo sirve por id. El navegador reduce la foto a 2000 px antes de enviarla; el servidor valida el contenido y elimina los metadatos sin recodificar.
+- **Motivación:** sin dependencias nativas de imagen ni proveedor elegido todavía; cambiar a almacenamiento de objetos afecta a un solo adaptador.
+- **Consecuencias:** `MEDIA_ROOT` obligatorio en producción y válido con una sola instancia; no se generan miniaturas en el servidor. No se aceptan URLs externas (`photo_urls` legacy) para evitar SSRF.
+
+## ADR-016 — Sistema visual (Fase 4)
+- **Decisión:** se mantiene Tailwind + componentes estilo shadcn/ui, con variables CSS propias: neutros claros y un único acento, el verde del logotipo (#2D6A4F). Tipografía Inter servida desde la propia aplicación. Solo tema claro.
+- **Criterios:** jerarquía por tipografía y espacio antes que por cajas (las secciones se separan con una línea, no con tarjetas); fotos como protagonistas; animaciones breves y desactivadas con `prefers-reduced-motion`; controles de 40–44 px; el estado siempre va escrito, no solo en color.
+- **Dependencias nuevas:** `@radix-ui/react-dialog`, `sonner`, `@fontsource-variable/inter`; en pruebas, Testing Library y happy-dom.
+
 ## Decisiones pendientes de aprobación
 
 1. Framework HTTP final: Hono vs Elysia.

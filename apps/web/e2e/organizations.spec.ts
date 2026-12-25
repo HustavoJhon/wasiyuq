@@ -41,6 +41,12 @@ test.describe("organizations", () => {
     await member.page.goto(invitation);
     await expect(member.page.getByText("Esta invitación ya fue aceptada.")).toBeVisible();
 
+    // The members table (with its role selector) scrolls inside its own box on a phone, never the page.
+    await owner.page.setViewportSize({ width: 375, height: 740 });
+    await owner.page.reload();
+    await expect(owner.page.getByLabel("Rol de Voluntaria")).toBeVisible();
+    expect(await owner.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
     await Promise.all([owner.context.close(), member.context.close(), outsider.context.close()]);
   });
 

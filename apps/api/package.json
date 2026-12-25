@@ -11,12 +11,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun --env-file=../../.env test ./src --pass-with-no-tests",
     "format": "echo 'format:api ok'",
+    "seed:demo": "bun --env-file=../../.env src/cli/seed-demo.ts",
     "admin:grant": "bun --env-file=../../.env src/cli/grant-platform-admin.ts"
   },
   "dependencies": {
     "@wasiyuq/db": "workspace:*",
     "@wasiyuq/module-identity": "workspace:*",
     "@wasiyuq/module-organizations": "workspace:*",
+    "@wasiyuq/module-pets": "workspace:*",
     "@wasiyuq/validation": "workspace:*",
     "hono": "^4.7.0",
     "zod": "4.6.7"

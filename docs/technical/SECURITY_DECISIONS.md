@@ -39,6 +39,13 @@ Registro de decisiones con su motivo y la prueba que las respalda. Varias surgie
 | S-31 | `requireLocalEmailVerified: true` explícito en la vinculación con Google | Toma de cuenta preregistrada vía OAuth | Configuración |
 | S-32 | Antigüedad mínima de 14 días para instalar paquetes (`bunfig.toml`); `bun install --frozen-lockfile` y Bun fijado en CI; CI falla ante avisos críticos | Cadena de suministro | `bunfig.toml`, workflow |
 | S-33 | Manejadores de último recurso: rechazos y excepciones no controladas se registran solo por tipo | Fugas de datos en trazas de error | Revisión de código |
+| S-35 | Toda consulta de gestión de mascotas incluye el id de organización; una mascota ajena responde 404 | Acceso cruzado entre organizaciones (IDOR) y sondeo de ids | `pet-service.test.ts`, `pets-api.test.ts`, E2E |
+| S-36 | El tipo de la foto se decide por su contenido; se eliminan EXIF/GPS, XMP y datos añadidos al final; se sirve con el tipo validado y `nosniff` | Archivos activos disfrazados de imagen; fuga de la ubicación de quien publica | `image-file.test.ts`, `pets-api.test.ts` |
+| S-37 | Límite de 5 MB solo en la ruta de subida (64 KB en el resto), 10 fotos por mascota y límite por IP en las rutas públicas | Agotamiento de memoria o disco; extracción masiva del catálogo | `pets-api.test.ts` |
+| S-38 | Claves de almacenamiento generadas por el servidor y nunca expuestas; no se descargan URLs de terceros | Path traversal, SSRF | `pet-service.test.ts`, `pets-api.test.ts` |
+| S-39 | Los espacios personales se publican como «Particular», sin nombre ni contacto | Exposición de datos personales | `pet-service.test.ts` |
+| S-40 | En desarrollo la API escucha solo en `127.0.0.1` | Exposición del entorno local a la red | `server.ts` |
+| S-41 | El sembrado de demostración reutiliza las salvaguardas de migración (local, no producción, base autorizada) y solo añade datos | Cuentas de contraseña conocida o datos ficticios en una base real | `seed-demo.ts` |
 
 ## Riesgos aceptados / pendientes
 
@@ -67,3 +74,13 @@ Avisos restantes (sin versión compatible publicada o fuera de runtime):
 | `glob` 9–14.0.1, `minimatch` 7–11.0.0 | moderada | `@expo/cli` y paquetes de Expo SDK 58 | Herramientas de la CLI móvil en máquinas de desarrollo | Se resolverá con un parche de Expo 58 que cumpla la antigüedad mínima de 14 días |
 
 API (`hono`, `better-auth`, `drizzle-orm`, `postgres`, `zod`, `nodemailer`) y bundle web: **sin avisos**. CI falla ante cualquier aviso crítico (`bun audit --audit-level=critical`) y muestra el resto.
+
+## Auditoría de dependencias (Fase 4, 2026-12-25)
+
+Desde la revisión anterior se publicaron avisos nuevos: 12 al empezar la fase (1 crítico), los mismos con y sin las dependencias añadidas. `cross-spawn` (crítico y dos altos, solo en herramientas móviles y en Windows) se actualizó a 7.1.2. Quedan 9 avisos, ninguno crítico:
+
+| Paquete | Severidad | Impacto en WASIYUQ | Acción |
+|---|---|---|---|
+| `better-auth` <1.7.16 | alta | Afecta a la verificación de números de teléfono, función que no se usa | Actualizar en un cambio propio, con las pruebas de compatibilidad de hashes |
+| `hono` <4.13.26 | baja | Adaptadores de AWS Lambda, no usados | Actualizar cuando el parche cumpla los 14 días |
+| `terser`, `esbuild`, `glob`, `minimatch`, `node-forge` | moderada/baja | Herramientas de compilación y CLI móvil | Revisar en la próxima actualización |
