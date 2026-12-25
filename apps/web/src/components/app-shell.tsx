@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { LogOut, MailWarning } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { api, errorMessage, meQuery, queryKeys } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { navigationFor } from "../lib/navigation";
+import { useFocusMainOnNavigation } from "../lib/use-focus-main";
 import { Brand } from "./auth-layout";
+import { ScrollRow } from "./scroll-row";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -14,9 +17,20 @@ import { Select } from "./ui/input";
 function OrganizationSwitcher() {
   const queryClient = useQueryClient();
   const { data: me } = useQuery(meQuery);
+  const navigate = useNavigate();
+  const { orgId } = useParams({ strict: false });
+  const pathname = useLocation({ select: (location) => location.pathname });
   const switchOrg = useMutation({
     mutationFn: (id: string) => api.switchOrganization(id),
-    onSuccess: () => queryClient.invalidateQueries(),
+    onSuccess: async (_, id) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      // On a page of the previous organization, open the same section of the new one.
+      if (!orgId || orgId === id) return;
+      if (pathname.includes("/pets")) await navigate({ to: "/app/organizations/$orgId/pets", params: { orgId: id } });
+      else if (me?.memberships.find((m) => m.organizationId === id)?.kind === "personal") await navigate({ to: "/app" });
+      else await navigate({ to: "/app/organizations/$orgId", params: { orgId: id } });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
   });
   if (!me) return null;
   return (
@@ -27,7 +41,7 @@ function OrganizationSwitcher() {
       <Select
         id="org-switcher"
         className="h-10 w-full min-w-0 max-w-[14rem] rounded-full border-transparent bg-secondary text-sm"
-        value={me.activeOrganizationId ?? ""}
+        value={switchOrg.isPending ? switchOrg.variables : (me.activeOrganizationId ?? "")}
         disabled={switchOrg.isPending}
         onChange={(event) => switchOrg.mutate(event.target.value)}
       >
@@ -75,6 +89,8 @@ export function AppShell() {
     queryFn: () => api.organization(active!.organizationId),
     enabled: Boolean(active && me?.user.emailVerified),
   });
+  useFocusMainOnNavigation();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
   if (!me) return null;
@@ -102,8 +118,8 @@ export function AppShell() {
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <OrganizationSwitcher />
             <span className="hidden text-sm text-muted-foreground md:inline">{me.user.name}</span>
-            <Button variant="ghost" size="sm" onClick={signOut} aria-label="Cerrar sesión">
-              <LogOut aria-hidden /> <span className="hidden sm:inline">Salir</span>
+            <Button variant="ghost" size="sm" onClick={signOut}>
+              <LogOut aria-hidden /> <span className="sr-only lg:not-sr-only">Cerrar sesión</span>
             </Button>
           </div>
         </div>
@@ -111,22 +127,22 @@ export function AppShell() {
       </header>
       <div className="container grid gap-6 py-4 md:grid-cols-[190px_minmax(0,1fr)] md:gap-12 md:py-10">
         <nav aria-label="Navegación principal" className="min-w-0">
-          <ul className="scrollbar-none -mx-5 flex gap-1 overflow-x-auto px-5 md:sticky md:top-24 md:mx-0 md:flex-col md:px-0">
+          <ScrollRow active={`${pathname}:${items.length}`} role="list" className="md:sticky md:top-24 md:mx-0 md:flex-col md:px-0">
             {items.map((item) => (
-              <li key={item.to}>
+              <div role="listitem" key={item.to}>
                 <Link
                   to={item.to}
                   params={item.params}
                   activeOptions={{ exact: item.to === "/app" || item.to === "/app/organizations" || item.to === "/app/organizations/$orgId", includeSearch: false }}
-                  className="flex h-11 items-center whitespace-nowrap rounded-full px-4 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground md:h-10 [&.active]:bg-secondary [&.active]:font-medium [&.active]:text-foreground"
+                  className="flex h-11 items-center whitespace-nowrap rounded-full px-4 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:h-10 [&.active]:bg-secondary [&.active]:font-medium [&.active]:text-foreground"
                 >
                   {item.label}
                 </Link>
-              </li>
+              </div>
             ))}
-          </ul>
+          </ScrollRow>
         </nav>
-        <main id="main" className="min-w-0">
+        <main id="main" tabIndex={-1} className="min-w-0 focus:outline-none">
           {signOutError && (
             <Alert variant="destructive" className="mb-4">
               <AlertDescription>{signOutError}</AlertDescription>

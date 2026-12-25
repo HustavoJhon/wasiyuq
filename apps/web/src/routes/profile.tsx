@@ -117,6 +117,7 @@ function Sessions() {
 export function ProfilePage() {
   return (
     <div className="grid gap-12">
+      <title>Mi perfil · WASIYUQ</title>
       <h1 className="text-title">Mi perfil</h1>
       <ProfileForm />
       <Sessions />

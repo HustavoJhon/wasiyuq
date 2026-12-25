@@ -31,6 +31,7 @@ export function OrganizationsPage() {
 
   return (
     <div className="grid gap-12">
+      <title>Organizaciones · WASIYUQ</title>
       <h1 className="text-title">Organizaciones</h1>
       <Card>
         <CardHeader>

@@ -1,9 +1,11 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { authClient } from "../lib/auth-client";
+import { useFocusMainOnNavigation } from "../lib/use-focus-main";
 import { Brand } from "./auth-layout";
 import { Button } from "./ui/button";
 
 export function PublicLayout() {
+  useFocusMainOnNavigation();
   const { data: session, isPending } = authClient.useSession();
   return (
     <div className="flex min-h-screen flex-col">
@@ -27,7 +29,7 @@ export function PublicLayout() {
           </nav>
         </div>
       </header>
-      <main id="main" className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         <Outlet />
       </main>
       <footer className="mt-24 border-t">
