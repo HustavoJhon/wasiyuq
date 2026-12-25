@@ -94,3 +94,14 @@
 - **GAP-04 (V/P):** doble job PDF escribiendo `acta_path`; descarga no confirmada.
 - **GAP-05 (V):** bypass superadmin por email hardcodeado.
 - **GAP-06 (V):** cobertura de pruebas de dominio nula.
+
+## 11. Estado en 2.0 tras la Fase 4 (2026-12-25)
+
+| ID | Funcionalidad | Estado 2.0 |
+|---|---|---|
+| PUB-02 | Catálogo y detalle de mascotas | Implementado: `/mascotas`, `/mascotas/{slug}` (mismas rutas que el sistema anterior) |
+| TEAM-02 | CRUD de mascotas con fotos | Implementado: `/app/organizations/{id}/pets` |
+| ADP-04 | Mascotas propias del adoptante | Implementado con el espacio personal; se publican como «Particular» |
+| ADM (mascotas) | CRUD global de administración | Pendiente de decisión |
+| DATA-03 | Subida de imágenes | Implementado para mascotas (disco local; almacenamiento de objetos pendiente) |
+| ADP-03 | Postular a adopción | No implementado (fase de Adopciones) |

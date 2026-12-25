@@ -255,6 +255,46 @@ erDiagram
 
 Restricciones destacadas: `UNIQUE(organization_id, user_id)` en membresías; índice único parcial `organization_id WHERE role='owner'`; `CHECK` de coherencia `kind='personal' ⇔ personal_owner_id IS NOT NULL`; formato de slug; aceptada y cancelada mutuamente excluyentes. Cubiertas por `packages/db/src/__tests__/schema.test.ts`. Las tablas de negocio futuras deben referenciar `organizations` con `ON DELETE RESTRICT`.
 
+### 2.1 Mascotas (Fase 4)
+
+Migración `packages/db/migrations/0001_pets.sql` (aditiva: dos tablas, sus claves e índices).
+
+```mermaid
+erDiagram
+  organizations ||--o{ pets : "organization_id (restrict)"
+  pets ||--o{ pet_images : "pet_id (restrict)"
+
+  pets {
+    uuid id PK
+    uuid organization_id FK
+    text name
+    text slug UK "global, incluye eliminadas"
+    text species "dog|cat|rabbit|bird|other"
+    text breed "nullable"
+    int age_years "nullable, 0-50"
+    int age_months "nullable, 0-11"
+    text gender "nullable, male|female"
+    text size "small|medium|large"
+    text color "nullable"
+    text description "nullable"
+    text medical_notes "nullable"
+    text status "available|in_process|adopted|withheld"
+    timestamptz deleted_at "borrado lógico"
+  }
+  pet_images {
+    uuid id PK
+    uuid pet_id FK
+    text storage_key "nunca sale por la API"
+    text content_type "jpeg|png|webp"
+    int byte_size
+    int width
+    int height
+    int position "la menor es la portada"
+  }
+```
+
+Las reglas de valores están también como `CHECK` en la base; ver `packages/db/src/__tests__/pets-schema.test.ts`.
+
 ## 3. Notas de fidelidad
 
 | Tema | Observación | Estado |

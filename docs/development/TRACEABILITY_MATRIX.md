@@ -91,3 +91,14 @@ Las filas F-AUTH-01…07 indican el estado 2.0 tras "→". Trazabilidad a implem
 | F-AUTH-04/05 | Organizaciones e invitaciones en navegador (rol por defecto `member`, aceptación ligada al email, 404 a no miembros) | `routes/organization-settings.tsx`, `routes/invitation.tsx` | `apps/web/e2e/organizations.spec.ts` |
 | F-PUB-06 (base) | Infraestructura de correo transaccional reutilizable para notificaciones futuras | `EmailSender`/`EmailDispatcher`/`SmtpEmailSender` | `email-delivery.test.ts` |
 | Transversal | Seguridad de sesión, CSRF, CORS, rate limit e IP, guardas de producción | `server.ts`, `index.ts`, `auth-config.ts`, `mail-config.ts` | `security-regressions.test.ts`, `mail-config.test.ts`, test de cookie de producción |
+
+## Actualización Fase 4 (2026-12-25)
+
+| ID | Requisito | Código 2.0 | Pruebas |
+|---|---|---|---|
+| F-PUB-02 | Catálogo con filtros y ficha por slug | `apps/api/src/routes/public-pets.ts`, `PetService.searchCatalog/getPublished`, `routes/pets-catalog.tsx`, `routes/pet-detail.tsx` | `pets-api.test.ts`, `pet-service.test.ts`, `apps/web/e2e/pets.spec.ts` |
+| F-PET-01 | Gestión de mascotas de la organización | `modules/pets`, `apps/api/src/routes/pets.ts`, `routes/organization-pets.tsx`, `routes/pet-editor.tsx` | ídem, `pets.test.tsx` (formularios y componentes) |
+| F-PET-02 | Mascotas propias | Mismos casos de uso sobre el espacio personal | `pet-service.test.ts`, `navigation.test.ts` |
+| F-PET-03 | CRUD global de administración | Pendiente de decisión de alcance | — |
+| Transversal | Aislamiento entre organizaciones | Id de organización en cada consulta del repositorio + `authorize` | `pet-service.test.ts`, `pets-api.test.ts` (ambas rutas, todas las operaciones), E2E |
+| Transversal | Permisos `pets:*` por rol | `OrganizationService.authorize` | `pets-api.test.ts` (los 8 roles) |

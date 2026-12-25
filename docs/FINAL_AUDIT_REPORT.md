@@ -160,3 +160,15 @@ Detalle: `docs/modernization/TARGET_STACK.md`, `docs/modernization/TARGET_ARCHIT
 - **Operación:** `PRODUCTION_READINESS.md` (guardas de arranque, variables, readiness, apagado con drenado de correo, bloqueos pendientes).
 - **Sin cambios en:** bases de datos originales, volúmenes legacy, respaldos, fotos, documentos; modelo de 8 roles y 31 permisos; salvaguardas de migración. No se implementaron pets/adoptions/follow-ups, DNI, 2FA ni passkeys. Sin despliegue.
 - **Bloqueos de producción restantes:** cuenta y dominio verificado del proveedor de correo; infraestructura (hosting en un único origen HTTPS, PostgreSQL gestionado, secretos, backups); procedimiento de migraciones en producción; rate limit de `/api/v1` y cola de correo en memoria (una sola instancia); decisiones de negocio pendientes (2FA/passkeys, verificación obligatoria, propiedad de organizaciones).
+
+## 18. Resultado Fase 4 (mascotas y sistema visual, 2026-12-25)
+- **Módulo `modules/pets`:** reglas de dominio, casos de uso, repositorio Drizzle y almacenamiento de fotos, con autorización en cada operación. Las reglas sin documentar se resolvieron con el comportamiento del código legacy (historial de git) y quedan listadas como decisiones pendientes en `DOMAIN_MODEL.md` §8.
+- **Base de datos:** migración aditiva `0001_pets` (2 tablas) en desarrollo y test.
+- **API:** 3 endpoints públicos y 9 de gestión (`API_PETS_CONTRACT.md`).
+- **Web:** catálogo, ficha con galería, listado y editor de mascotas; rediseño de los componentes compartidos y del panel (ADR-016). `/` lleva ahora al catálogo.
+- **Seguridad:** S-35…S-41. Se corrigió además que la API de desarrollo escuchaba en todas las interfaces de red.
+- **Dependencias:** aviso crítico nuevo de `cross-spawn` corregido; quedan 9 no críticos documentados.
+- **Pruebas:** 230 automatizadas (validation 12, api-client 4, db 31, web 20, organizations 36, identity 59, pets 23, api 45) y 12 E2E, todas en verde. `typecheck` y `build` correctos. `lint` sigue siendo un marcador (`echo`) en los paquetes: no analiza código.
+- **Datos de demostración:** 21 mascotas, 5 cuentas y 2 organizaciones ficticias, solo en `wasiyuq_dev`; fotos CC0 o de dominio público.
+- **Limitaciones:** fotos en disco local y sin miniaturas de servidor; sin SSR para buscadores; CRUD global de administración sin implementar.
+- **Sin cambios en:** bases de datos originales, volúmenes y respaldos legacy. No se implementaron adopciones, seguimientos, DNI ni móvil. Sin despliegue.

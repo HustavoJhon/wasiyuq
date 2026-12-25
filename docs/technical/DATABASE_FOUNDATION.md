@@ -105,7 +105,7 @@ Las suites que requieren BD se omiten (no fallan) si `TEST_DATABASE_URL` no est�
 
 ## 8. Limitaciones conocidas
 
-- Migración aplicada: `0000_identity_organizations` (Fase 3). Sin tablas de pets, adoptions, follow-ups (fases posteriores).
+- Migraciones aplicadas: `0000_identity_organizations` (Fase 3) y `0001_pets` (Fase 4). Sin tablas de adoptions ni follow-ups (fases posteriores).
 - No hay configuración de producción: el destino `development` lee `DATABASE_URL`; las migraciones están bloqueadas con `NODE_ENV=production`. El despliegue requiere una decisión propia (gestión de secretos, TLS, rol de migración separado).
 - `wasiyuq_test` solo se crea automáticamente en volúmenes nuevos; volúmenes previos requieren `createdb` manual.
 - No hay migración de datos desde SQL Server/SQLite legacy ni traducción de stored procedures T-SQL.
@@ -118,3 +118,8 @@ Las suites que requieren BD se omiten (no fallan) si `TEST_DATABASE_URL` no est�
 - Restricciones y cascadas cubiertas por `packages/db/src/__tests__/schema.test.ts`.
 - Variables nuevas de autenticación: ver `docs/technical/AUTHENTICATION.md` y `.env.example`.
 - Salvaguardas de migración sin cambios (no se debilitaron).
+
+## 10. Actualización Fase 4 (2026-12-25)
+
+- Migración aditiva `0001_pets.sql`: tablas `pets` y `pet_images`. Aplicada solo a `wasiyuq_dev` y `wasiyuq_test`.
+- Datos de demostración ficticios: `bun run --filter @wasiyuq/api seed:demo`. Solo funciona contra la base de desarrollo local autorizada, se puede repetir y nunca modifica ni borra registros. Fotos y licencias en `database/demo/photos/`.

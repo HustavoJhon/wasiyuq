@@ -97,3 +97,24 @@ Contextos implementados en `modules/identity` y `modules/organizations` (capas `
 Detalle: `docs/domain/ORGANIZATION_MEMBERSHIP.md`, `docs/technical/AUTHORIZATION_RBAC.md`, `docs/technical/AUTHENTICATION.md`.
 
 **No implementado en Fase 3 (fases posteriores):** Pet, Adoption, FollowUp, contenido, comunidad, directorio, soporte. El guard `OrganizationService.authorize(userId, orgId, permission)` es el punto de integración para esos módulos.
+
+## 8. Implementación 2.0 — mascotas (Fase 4, 2026-12-25)
+
+Contexto `modules/pets` (`domain/`, `application/`, `infrastructure/`, API pública en `index.ts`). Autoriza a través del puerto `PetAuthorizer`, que implementa `OrganizationService.authorize`.
+
+| Elemento | Legacy | Invariantes implementadas |
+|---|---|---|
+| **Pet** (raíz) | `Pet` | Pertenece siempre a una organización; nombre, especie y tamaño obligatorios; edad en años (0–50) y meses (0–11), ambas o ninguna; slug único global, incluidas las eliminadas; borrado lógico |
+| **PetImage** (parte de Pet) | `photos` (JSON) | JPEG, PNG o WebP, hasta 5 MB (regla legacy) y 10 por mascota (límite técnico); orden explícito, la primera es la portada; se guarda sin metadatos |
+| **PetStatus** | `PetStatus` | Transiciones en [`STATE_MACHINES.md`](STATE_MACHINES.md) §5.4 |
+
+La publicación no es un dato aparte: una mascota se lista en el catálogo si está `available` y su organización no está archivada (comportamiento legacy de `searchPublished`).
+
+### Decisiones pendientes de negocio
+
+1. ¿Debe seguir abierta por enlace la ficha de una mascota `withheld` («Reservado»)? Hoy sí, como en el sistema anterior.
+2. ¿`medical_notes` debe ser pública? Hoy sí, como en el sistema anterior; el formulario lo advierte.
+3. ¿Se puede eliminar una mascota `in_process` o `adopted`? Hoy sí; convendrá restringirlo al implementar Adopciones.
+4. ¿Regenerar el slug al renombrar? Hoy sí (paridad); los enlaces antiguos dejan de funcionar.
+5. CRUD global de mascotas para administradores de plataforma (F-PET-03): no implementado; exige decidir su alcance.
+6. Recomendaciones de compatibilidad y salud estructurada (vacunas, esterilización): no hay reglas documentadas; la salud es texto libre.

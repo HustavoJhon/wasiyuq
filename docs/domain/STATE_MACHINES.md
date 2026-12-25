@@ -110,3 +110,21 @@ Verificación de email (`email_verified`) es ortogonal: `false` al registrarse c
 Ver diagramas en `docs/domain/ORGANIZATION_MEMBERSHIP.md`:
 - Organización: `active` → `archived` (terminal, conserva fila y slug).
 - Invitación: `pending` → `accepted` | `cancelled` | `expired` (precedencia accepted > cancelled > expired > pending).
+
+### 5.4 Mascota (Fase 4)
+
+```mermaid
+stateDiagram-v2
+  [*] --> available: alta publicada
+  [*] --> withheld: alta reservada
+  available --> withheld: manual (pets:update)
+  withheld --> available: manual (pets:update)
+  available --> in_process: adopción (fase futura)
+  in_process --> adopted: adopción (fase futura)
+  in_process --> available: adopción (fase futura)
+  adopted --> [*]
+```
+
+- La API solo permite las transiciones manuales. Las de adopción están definidas en `modules/pets/src/domain/status.ts`, pero ningún endpoint las ejecuta: las usará el módulo de Adopciones.
+- El cambio se guarda comparando el estado anterior; si otra persona lo modificó a la vez, responde 409.
+- Pendiente: qué ocurre si se cancela una adopción ya aprobada (`adopted` es terminal por ahora).

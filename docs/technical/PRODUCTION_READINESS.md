@@ -13,6 +13,7 @@ La API **termina con código 1** (`api failed to start`), registrando solo nombr
 | `AUTH_SECRET` < 32 caracteres; `AUTH_BASE_URL`/`WEB_APP_URL` sin `https://` | `loadAuthConfig` |
 | `AUTH_RATE_LIMIT=off` | `loadAuthConfig` |
 | Correo incompleto: transporte distinto de `smtp`, `SMTP_SECURITY=none`, host local, sin credenciales, remitente de dominio de prueba | `mailConfigIssues` (ver `EMAIL_DELIVERY.md` §4) |
+| `MEDIA_ROOT` sin definir | `loadMediaRoot` |
 | Google a medias (solo id o solo secreto) | `loadAuthConfig` |
 
 En desarrollo, una configuración inválida deja la API viva (para `/health`) con los endpoints de identidad desactivados y lo registra como error.
@@ -32,6 +33,7 @@ Las migraciones siguen bloqueadas con `NODE_ENV=production` (`packages/db/src/sa
 | `AUTH_PASSWORD_HASH_CONCURRENCY` | Opcional; por defecto la mitad de las CPU (32 MiB por hash) |
 | `MAIL_*`, `SMTP_*` | Ver `EMAIL_DELIVERY.md` |
 | `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` | Opcional; callback `${AUTH_BASE_URL}/api/auth/callback/google` |
+| `MEDIA_ROOT` | Carpeta persistente y con copia de seguridad para las fotos, fuera del código desplegado |
 | `LOG_LEVEL` | `info` (por defecto) |
 
 ## 3. Operación
@@ -59,3 +61,5 @@ No se añadió un stack de observabilidad (métricas, trazas): los logs estructu
 | 5 | Decidir 2FA/passkeys (diferidos) y la política de verificación obligatoria antes del primer inicio de sesión | Negocio |
 | 6 | Avisos de dependencias de herramientas (no de runtime de API/web): ver `SECURITY_DECISIONS.md` | Mantenimiento |
 | 7 | Decisiones de negocio de Fase 3: transferir la propiedad, abandonar una organización, regenerar el slug al renombrar, alcance del administrador de plataforma | Negocio |
+| 8 | Fotos en disco local: válido con **una** instancia y un volumen persistente; elegir almacenamiento de objetos antes de escalar (ADR-015) | Infraestructura |
+| 9 | Decisiones de negocio de mascotas: `DOMAIN_MODEL.md` §8 | Negocio |
