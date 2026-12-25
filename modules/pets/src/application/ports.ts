@@ -39,6 +39,17 @@ export interface PublishedPet extends Pet {
   publisher: Publisher;
 }
 
+/** What anyone with the link may see of a pet whose publication is paused. */
+export interface ReservedPet {
+  slug: string;
+  name: string;
+  species: PetSpecies;
+  status: "withheld";
+  cover: PetImage | null;
+}
+
+export type PublicPet = PublishedPet & { status: Exclude<PetStatus, "withheld"> };
+
 export type PetChanges = Partial<PetProfile & { slug: string }>;
 
 /**
@@ -62,6 +73,7 @@ export interface PetRepository {
 
   /** Appends the image. `guard` receives the current image count while the pet is locked and may throw. */
   addImage(organizationId: string, petId: string, image: Omit<PetImage, "id">, guard: (imageCount: number) => void): Promise<PetImage | null>;
+  findImage(organizationId: string, petId: string, imageId: string): Promise<PetImage | null>;
   /** Returns the storage key of the removed image. */
   removeImage(organizationId: string, petId: string, imageId: string): Promise<string | null>;
   /** `guard` receives the current image ids while the pet is locked and may throw. */
@@ -73,6 +85,7 @@ export interface PetRepository {
   countCatalogBySpecies(filters: Omit<CatalogFilters, "species">): Promise<Record<PetSpecies, number>>;
   /** By current slug, previous slug or id. */
   findPublished(reference: string): Promise<PublishedPet | null>;
+  /** Photos follow the page they belong to: of a reserved pet, only the cover. */
   findPublishedImage(imageId: string): Promise<PetImage | null>;
 }
 

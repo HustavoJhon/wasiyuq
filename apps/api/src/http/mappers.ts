@@ -1,6 +1,6 @@
 import type { IdentityUser, SessionRecord } from "@wasiyuq/module-identity";
 import type { InvitationView, MemberRecord, OrganizationRecord } from "@wasiyuq/module-organizations";
-import type { Pet, PetImage, PublishedPet } from "@wasiyuq/module-pets";
+import type { Pet, PetImage, PublicPet as PublishedPetPage, PublishedPet, ReservedPet } from "@wasiyuq/module-pets";
 import type {
   AdminUser,
   CurrentUser,
@@ -10,7 +10,7 @@ import type {
   Pagination,
   Pet as PetDto,
   PetImage as PetImageDto,
-  PublicPet,
+  PublicPetPage,
   PublicPetSummary,
   SessionSummary,
 } from "@wasiyuq/validation";
@@ -87,14 +87,18 @@ export const toPagination = ({ page, perPage }: { page: number; perPage: number 
 });
 
 /** The storage key stays internal: clients only ever see the image id. */
-export const toPetImage = (image: PetImage): PetImageDto => ({
+const petImage = (folder: string) => (image: PetImage): PetImageDto => ({
   id: image.id,
-  url: `/api/v1/public/pet-images/${image.id}`,
+  url: `${folder}/${image.id}`,
   contentType: image.contentType,
   byteSize: image.byteSize,
   width: image.width,
   height: image.height,
 });
+
+const toPublicImage = petImage("/api/v1/public/pet-images");
+/** Members use their own address: the public one hides photos that are not published. */
+export const toPetImage = (pet: Pick<Pet, "id" | "organizationId">, image: PetImage) => petImage(`/api/v1/organizations/${pet.organizationId}/pets/${pet.id}/images`)(image);
 
 const petCore = (pet: Pet) => ({
   id: pet.id,
@@ -113,19 +117,23 @@ const petDetails = (pet: Pet) => ({
   color: pet.color,
   description: pet.description,
   healthSummary: pet.healthSummary,
-  images: pet.images.map(toPetImage),
 });
 
 export const toPet = (pet: Pet): PetDto => ({
   ...petCore(pet),
   ...petDetails(pet),
+  images: pet.images.map((image) => toPetImage(pet, image)),
   organizationId: pet.organizationId,
   updatedAt: pet.updatedAt.toISOString(),
 });
 
 export const toPublicPetSummary = (pet: PublishedPet): PublicPetSummary => {
   const { kind, name, city, region } = pet.publisher;
-  return { ...petCore(pet), cover: pet.images[0] ? toPetImage(pet.images[0]) : null, publisher: { kind, name, city, region } };
+  return { ...petCore(pet), cover: pet.images[0] ? toPublicImage(pet.images[0]) : null, publisher: { kind, name, city, region } };
 };
 
-export const toPublicPet = (pet: PublishedPet): PublicPet => ({ ...petCore(pet), ...petDetails(pet), publisher: pet.publisher });
+/** Reserved pets arrive already reduced to what the public may see; nothing is added here. */
+export const toPublicPetPage = (pet: PublishedPetPage | ReservedPet): PublicPetPage =>
+  pet.status === "withheld"
+    ? { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.cover && toPublicImage(pet.cover) }
+    : { ...petCore(pet), status: pet.status, ...petDetails(pet), images: pet.images.map(toPublicImage), publisher: pet.publisher };

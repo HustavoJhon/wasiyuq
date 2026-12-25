@@ -10,6 +10,7 @@ import {
 import type { ApiServices, AppEnv } from "../http/context";
 import { toPagination, toPet, toPetImage } from "../http/mappers";
 import { currentAuth } from "../http/middleware";
+import { sendPetImage } from "../http/pet-image";
 import { parseBody, parseQuery, uuidParam } from "../http/validation";
 
 /** Pet management, mounted at /organizations/:orgId/pets. PetService authorizes every call in that organization. */
@@ -65,7 +66,13 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
   app.post("/:petId/images", async (c) => {
     const [orgId, petId] = [uuidParam(c, "orgId"), uuidParam(c, "petId")];
     const file = new Uint8Array(await c.req.arrayBuffer());
-    return c.json({ image: toPetImage(await pets.addImage(currentAuth(c).user.id, orgId, petId, file)) }, 201);
+    const image = await pets.addImage(currentAuth(c).user.id, orgId, petId, file);
+    return c.json({ image: toPetImage({ id: petId, organizationId: orgId }, image) }, 201);
+  });
+
+  app.get("/:petId/images/:imageId", (c) => {
+    const [orgId, petId, imageId] = [uuidParam(c, "orgId"), uuidParam(c, "petId"), uuidParam(c, "imageId")];
+    return sendPetImage(c, pets, "private", () => pets.getImage(currentAuth(c).user.id, orgId, petId, imageId));
   });
 
   app.put("/:petId/images/order", async (c) => {

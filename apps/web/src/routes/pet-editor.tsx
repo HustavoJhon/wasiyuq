@@ -263,7 +263,7 @@ function Editor({ orgId, pet, permissions }: { orgId: string; pet: Pet; permissi
 
 const publicationHint: Record<Pet["status"], string> = {
   available: "Aparece en el catálogo público.",
-  withheld: "No aparece en el catálogo. Su ficha sigue abierta para quien tenga el enlace.",
+  withheld: "No aparece en el catálogo. Quien tenga el enlace solo verá su nombre, su portada y que está reservada.",
   in_process: "Tiene una adopción en curso: el proceso de adopción actualizará su estado.",
   adopted: "Ya encontró un hogar.",
 };

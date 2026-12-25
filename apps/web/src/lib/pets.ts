@@ -40,8 +40,9 @@ export function petFromCatalog(queryClient: QueryClient, slug: string): { pet: P
   for (const [, page] of queryClient.getQueriesData<PublicPetsResponse>({ queryKey: [...petKeys.catalog, "list"] })) {
     const found = page?.pets.find((pet) => pet.slug === slug);
     if (!found) continue;
-    const { cover, publisher, ...core } = found;
-    return { pet: { ...core, images: cover ? [cover] : [], color: null, description: null, healthSummary: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
+    const { cover, publisher, status, ...core } = found;
+    if (status === "withheld") continue;
+    return { pet: { ...core, status, images: cover ? [cover] : [], color: null, description: null, healthSummary: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
   }
   return undefined;
 }

@@ -5,7 +5,7 @@ import { checkDatabaseHealth, describeDatabase, type DatabaseHandle } from "@was
 import { healthResponseSchema, PET_IMAGE_MAX_BYTES, readinessResponseSchema, type DependencyCheck } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "./http/context";
 import { errorResponse, HttpError, httpError } from "./http/errors";
-import { originGuard, requestContext, requireAuth, requireVerifiedEmail } from "./http/middleware";
+import { cacheControl, originGuard, requestContext, requireAuth, requireVerifiedEmail } from "./http/middleware";
 import { rateLimit } from "./http/rate-limit";
 import { log } from "./logger";
 import { adminRoutes } from "./routes/admin";
@@ -28,6 +28,7 @@ export interface AppOptions {
 
 const SERVICE = "api";
 const PET_IMAGE_UPLOAD = /^\/api\/v1\/organizations\/[^/]+\/pets\/[^/]+\/images$/;
+const PET_IMAGE = /^\/api\/v1\/organizations\/[^/]+\/pets\/[^/]+\/images\/[^/]+$/;
 
 export function createApp(options: AppOptions) {
   const { database, services, isShuttingDown = () => false, readinessTimeoutMs = 2000 } = options;
@@ -97,10 +98,17 @@ export function createApp(options: AppOptions) {
     const jsonLimit = limitBody(64 * 1024, "La solicitud es demasiado grande");
     const imageLimit = limitBody(PET_IMAGE_MAX_BYTES, "La foto supera los 5 MB");
     const sizeLimit: MiddlewareHandler = (c, next) => (c.req.method === "POST" && PET_IMAGE_UPLOAD.test(c.req.path) ? imageLimit : jsonLimit)(c, next);
+    // Private data stays out of every cache.
+    v1.use("*", cacheControl("no-store"));
     v1.use("*", sizeLimit);
     v1.use("*", originGuard(services));
     v1.use("*", requireAuth(services));
-    v1.use("*", rateLimit({ windowMs: 60_000, max: 120, key: (c) => c.get("auth")?.user.id ?? null }));
+    const perUser = (max: number) => rateLimit({ windowMs: 60_000, max, key: (c) => c.get("auth")?.user.id ?? null });
+    const requests = perUser(120);
+    // One management page shows dozens of photos.
+    const photos = perUser(1200);
+    const userLimit: MiddlewareHandler<AppEnv> = (c, next) => (c.req.method === "GET" && PET_IMAGE.test(c.req.path) ? photos : requests)(c, next);
+    v1.use("*", userLimit);
     v1.route("/me", meRoutes(services));
     v1.route("/roles", roleRoutes());
     for (const path of ["/organizations", "/organizations/*", "/invitations/*"]) v1.use(path, requireVerifiedEmail);

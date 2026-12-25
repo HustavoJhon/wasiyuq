@@ -14,7 +14,7 @@ import {
   type DatabaseHandle,
 } from "@wasiyuq/db";
 import { CLIENT_IP_HEADER, loadAuthConfig, MemoryEmailSender } from "@wasiyuq/module-identity";
-import { apiErrorSchema, organizationPetsResponseSchema, organizationRoles, petSchema, publicPetSchema, publicPetsResponseSchema, type OrganizationRole } from "@wasiyuq/validation";
+import { apiErrorSchema, organizationPetsResponseSchema, organizationRoles, petSchema, publicPetSchema, publicPetsResponseSchema, reservedPetSchema, type OrganizationRole } from "@wasiyuq/validation";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { loadMediaRoot } from "../media";
@@ -95,6 +95,7 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     await handle.db.insert(organizationMemberships).values({ organizationId, userId: user.id, role });
     return user;
   }
+  const publicImage = (id: string) => `/api/v1/public/pet-images/${id}`;
   const valid = (name = `Luna ${run} ${++seq}`) => ({ name, species: "dog", size: "medium" });
   async function newPet(org: { cookie: string; pets: string }, body: object = valid()) {
     const res = await request(org.pets, { cookie: org.cookie, body });
@@ -223,21 +224,64 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const base = `${org.pets}/${pet.id}/images`;
     const first = (await (await request(base, { cookie: org.cookie, file: PNG })).json()).image;
     const second = (await (await request(base, { cookie: org.cookie, file: PNG })).json()).image;
-    expect(JSON.stringify(first)).not.toContain("pets/");
+    // Where the file is stored stays private.
+    expect(JSON.stringify(first)).not.toContain(".png");
 
-    const res = await request(first.url);
+    const res = await request(publicImage(first.id));
+    expect(res.headers.get("cache-control")).toBe("public, no-cache");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
-    expect((await request(first.url, { headers: { "if-none-match": res.headers.get("etag")! } })).status).toBe(304);
+    expect((await request(publicImage(first.id), { headers: { "if-none-match": res.headers.get("etag")! } })).status).toBe(304);
 
     const reordered = await request(`${base}/order`, { method: "PUT", cookie: org.cookie, body: { imageIds: [second.id, first.id] } });
     expect((await reordered.json()).pet.images.map((i: { id: string }) => i.id)).toEqual([second.id, first.id]);
     expect((await (await request(`/api/v1/public/pets?search=${encodeURIComponent(pet.name)}`)).json()).pets[0].cover.id).toBe(second.id);
 
     expect((await request(`${base}/${second.id}`, { method: "DELETE", cookie: org.cookie })).status).toBe(204);
-    expect((await request(second.url)).status).toBe(404);
+    expect((await request(publicImage(second.id))).status).toBe(404);
+  });
+
+  test("reserved pets: the public gets what identifies them and nothing else, by any route", async () => {
+    const org = await newOrg();
+    const secrets = { breed: `raza-${run}`, color: `color-${run}`, description: `historia-${run}`, healthSummary: `salud-${run}` };
+    await request(`/api/v1/organizations/${org.id}`, { method: "PATCH", cookie: org.cookie, body: { phone: "+51 000 111 222", city: "Ciudadprivada", bio: `bio-${run}` } });
+    const pet = await newPet(org, { ...valid(), ...secrets });
+    const add = async () => (await (await request(`${org.pets}/${pet.id}/images`, { cookie: org.cookie, file: PNG })).json()).image as { id: string; url: string };
+    const [cover, hidden] = [await add(), await add()];
+    const page = `/api/v1/public/pets/${pet.slug}`;
+    expect(publicPetSchema.parse((await (await request(page)).json()).pet).images.map((image) => image.url)).toEqual([publicImage(cover.id), publicImage(hidden.id)]);
+    const cached = (await request(publicImage(hidden.id))).headers.get("etag")!;
+
+    await request(`${org.pets}/${pet.id}/status`, { method: "PUT", cookie: org.cookie, body: { status: "withheld" } });
+    const res = await request(page);
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    const text = await res.text();
+    const reserved = reservedPetSchema.parse(JSON.parse(text).pet);
+    expect(reserved).toEqual({ slug: pet.slug, name: pet.name, species: "dog", status: "withheld", cover: expect.objectContaining({ id: cover.id }) });
+    for (const secret of [...Object.values(secrets), org.name, org.id, pet.id, "+51 000", "Ciudadprivada", `bio-${run}`, hidden.id]) expect(text).not.toContain(secret);
+
+    // Same answer signed in, through the permanent id, and in the catalog and its searches.
+    expect(await (await request(page, { cookie: org.cookie })).text()).toBe(text);
+    const redirect = await request(`/api/v1/public/pets/${pet.id}`);
+    expect([redirect.status, redirect.headers.get("location"), await redirect.text()]).toEqual([301, page, ""]);
+    for (const search of [pet.name, secrets.breed]) {
+      expect(await (await request(`/api/v1/public/pets?search=${encodeURIComponent(search)}`)).json()).toMatchObject({ pets: [], pagination: { total: 0 }, speciesCounts: { dog: 0 } });
+    }
+    // Photos follow the page, also for someone who kept a copy.
+    expect((await request(publicImage(cover.id))).status).toBe(200);
+    expect((await request(publicImage(hidden.id))).status).toBe(404);
+    expect((await request(publicImage(hidden.id), { headers: { "if-none-match": cached } })).status).toBe(404);
+    expect((await request(`${publicImage(hidden.id)}?w=160`)).status).toBe(404);
+    // The team still sees them all, privately.
+    const own = await request(hidden.url, { cookie: org.cookie });
+    expect([own.status, own.headers.get("cache-control")]).toEqual([200, "private, no-cache"]);
+    expect(await codeOf(await request(hidden.url))).toBe("401 UNAUTHENTICATED");
+    const other = await newOrg();
+    expect(await codeOf(await request(hidden.url, { cookie: other.cookie }))).toBe("404 NOT_FOUND");
+    expect(await codeOf(await request(`${other.pets}/${pet.id}/images/${hidden.id}`, { cookie: other.cookie }))).toBe("404 NOT_FOUND");
+    expect((await request(`${org.pets}/${pet.id}`, { cookie: org.cookie })).headers.get("cache-control")).toBe("no-store");
   });
 
   test("internal health notes: explicit permissions, and no trace anywhere else", async () => {
@@ -309,11 +353,12 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const pet = await newPet(org);
     const large = await new Bun.Image(PNG).resize(600, 400).png().bytes();
     const { image } = await (await request(`${org.pets}/${pet.id}/images`, { cookie: org.cookie, file: large })).json();
-    const small = await request(`${image.url}?w=160`);
+    const url = publicImage(image.id);
+    const small = await request(`${url}?w=160`);
     expect(small.headers.get("content-type")).toBe("image/webp");
-    expect(small.headers.get("etag")).not.toBe((await request(image.url)).headers.get("etag"));
+    expect(small.headers.get("etag")).not.toBe((await request(url)).headers.get("etag"));
     expect(await new Bun.Image(await small.arrayBuffer()).metadata()).toMatchObject({ width: 160 });
-    for (const w of ["161", "0", "9999", "abc"]) expect(await codeOf(await request(`${image.url}?w=${w}`))).toBe("400 VALIDATION_FAILED");
+    for (const w of ["161", "0", "9999", "abc"]) expect(await codeOf(await request(`${url}?w=${w}`))).toBe("400 VALIDATION_FAILED");
   });
 
   test("images: content decides the type, and size is limited before reading the body", async () => {

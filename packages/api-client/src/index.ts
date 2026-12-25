@@ -16,7 +16,7 @@ import {
   petHealthNotesSchema,
   petImageSchema,
   petSchema,
-  publicPetSchema,
+  publicPetPageSchema,
   publicPetsResponseSchema,
   sessionSummarySchema,
   type AccountStatus,
@@ -138,7 +138,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       call("POST", `${v1}/invitations/${encodeURIComponent(token)}/accept`, z.object({ organizationId: z.string() }), {}),
 
     publicPets: (query: PublicPetsQuery = {}) => call("GET", `${v1}/public/pets${queryString(query)}`, publicPetsResponseSchema),
-    publicPet: (slug: string) => call("GET", `${v1}/public/pets/${encodeURIComponent(slug)}`, z.object({ pet: publicPetSchema })),
+    publicPet: (slug: string) => call("GET", `${v1}/public/pets/${encodeURIComponent(slug)}`, z.object({ pet: publicPetPageSchema })),
 
     pets: (orgId: string, query: OrganizationPetsQuery = {}) => call("GET", `${petsOf(orgId)}${queryString(query)}`, organizationPetsResponseSchema),
     pet: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}`, petResponse),

@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { organizations, petImages, pets, petSlugs, type Database } from "@wasiyuq/db";
 import { isUuid, petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
 import {
@@ -73,6 +74,8 @@ const matches = (search: string | undefined): SQL | undefined => {
 const listed = ({ size, gender, search }: Pick<CatalogFilters, "size" | "gender" | "search">) =>
   and(published, eq(pets.status, LISTED_STATUS), size && eq(pets.size, size), gender && eq(pets.gender, gender), matches(search));
 const newestFirst = (sort: "recent" | "oldest") => (sort === "oldest" ? [asc(pets.createdAt), asc(pets.id)] : [desc(pets.createdAt), desc(pets.id)]);
+/** The first photo is the cover. */
+const galleryOrder = (table: Record<"position" | "createdAt" | "id", AnyPgColumn>) => [asc(table.position), asc(table.createdAt), asc(table.id)];
 const offsetOf = ({ page, perPage }: Page) => (page - 1) * perPage;
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -108,7 +111,7 @@ export class DrizzlePetRepository implements PetRepository {
       .select()
       .from(petImages)
       .where(inArray(petImages.petId, petIds))
-      .orderBy(asc(petImages.position), asc(petImages.createdAt), asc(petImages.id));
+      .orderBy(...galleryOrder(petImages));
     for (const row of rows) byPet.get(row.petId)!.push(toImage(row));
     return byPet;
   }
@@ -278,13 +281,30 @@ export class DrizzlePetRepository implements PetRepository {
     return row ? toPublished(row, (await this.imagesOf([row.pet.id])).get(row.pet.id)!) : null;
   }
 
+  async findImage(organizationId: string, petId: string, imageId: string) {
+    const [row] = await this.db
+      .select({ image: petImages })
+      .from(petImages)
+      .innerJoin(pets, eq(pets.id, petImages.petId))
+      .where(and(ownPet(organizationId, petId), eq(petImages.id, imageId)))
+      .limit(1);
+    return row ? toImage(row.image) : null;
+  }
+
   async findPublishedImage(imageId: string) {
+    const others = alias(petImages, "others");
+    const cover = this.db
+      .select({ id: others.id })
+      .from(others)
+      .where(eq(others.petId, petImages.petId))
+      .orderBy(...galleryOrder(others))
+      .limit(1);
     const [row] = await this.db
       .select({ image: petImages })
       .from(petImages)
       .innerJoin(pets, eq(pets.id, petImages.petId))
       .innerJoin(organizations, eq(organizations.id, pets.organizationId))
-      .where(and(published, eq(petImages.id, imageId)))
+      .where(and(published, eq(petImages.id, imageId), or(ne(pets.status, "withheld"), eq(petImages.id, cover))))
       .limit(1);
     return row ? toImage(row.image) : null;
   }

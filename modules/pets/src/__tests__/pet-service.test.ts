@@ -93,6 +93,15 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
   };
   const input = (values: Partial<PetInput> = {}) => ({ name: `Luna ${run} ${++seq}`, species: "dog", size: "medium", status: "available", ...values }) as const;
 
+  /** What an anonymous visitor gets for a photo address. */
+  const showImage = async (imageId: string, width?: 160 | 480 | 960) => service.readImage(await service.getPublishedImage(imageId), width);
+  /** The full public page; fails if the pet is reserved. */
+  const fullPage = async (reference: string) => {
+    const pet = await service.getPublished(reference);
+    if (pet.status === "withheld") throw new Error("reserved");
+    return pet;
+  };
+
   test("creates, reads, updates and soft-deletes a pet", async () => {
     const { org, user } = await setup();
     const created = await service.create(user, org, input({ ageMonths: 5, breed: "Mestizo" }));
@@ -180,8 +189,8 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect((await service.changeStatus(user, org, pet.id, "withheld")).status).toBe("withheld");
     expect((await service.changeStatus(user, org, pet.id, "withheld")).status).toBe("withheld");
     expect(await listed()).toBe(0);
-    // Still reachable by link, as in the legacy application.
-    expect((await service.getPublished(pet.slug)).status).toBe("withheld");
+    // Still reachable by link, reduced to what identifies it.
+    expect(await service.getPublished(pet.slug)).toEqual({ slug: pet.slug, name: pet.name, species: pet.species, status: "withheld", cover: null });
     await service.changeStatus(user, org, pet.id, "available");
 
     expect(await repo.changeStatus(org, pet.id, "available", "in_process")).toBe(true);
@@ -238,16 +247,16 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
 
     expect(await failure(service.reorderImages(user, org, pet.id, [b.id]))).toBe("VALIDATION_FAILED:image_set_mismatch");
     expect((await service.reorderImages(user, org, pet.id, [b.id, a.id])).images.map((i) => i.id)).toEqual([b.id, a.id]);
-    expect(new Uint8Array((await service.readImage(a.id)).bytes)).toEqual(jpeg);
+    expect(new Uint8Array((await showImage(a.id)).bytes)).toEqual(jpeg);
 
     await service.removeImage(user, org, pet.id, a.id);
     expect(await files()).toHaveLength(1);
-    expect(await failure(service.readImage(a.id))).toBe("NOT_FOUND");
+    expect(await failure(showImage(a.id))).toBe("NOT_FOUND");
     expect(await failure(service.removeImage(user, org, pet.id, a.id))).toBe("NOT_FOUND");
 
     // Images disappear from public view with the pet, but the files are retained (soft delete).
     await service.remove(user, org, pet.id);
-    expect(await failure(service.readImage(b.id))).toBe("NOT_FOUND");
+    expect(await failure(showImage(b.id))).toBe("NOT_FOUND");
     expect(await files()).toHaveLength(1);
   });
 
@@ -258,7 +267,7 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     const photo = await service.addImage(user, org, pet.id, large);
     const files = () => readdir(join(root, "pets", pet.id));
 
-    const copies = await Promise.all([1, 2, 3, 4].map(() => service.readImage(photo.id, 480)));
+    const copies = await Promise.all([1, 2, 3, 4].map(() => showImage(photo.id, 480)));
     for (const { contentType, bytes } of copies) {
       expect(contentType).toBe("image/webp");
       expect(await new Bun.Image(bytes).metadata()).toMatchObject({ width: 480, height: 336 });
@@ -268,12 +277,12 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
 
     // Never enlarged: a 3 px photo is served as it is.
     const tiny = await service.addImage(user, org, pet.id, png);
-    expect(await service.readImage(tiny.id, 160)).toEqual({ contentType: "image/png", bytes: expect.anything() });
+    expect(await showImage(tiny.id, 160)).toEqual({ contentType: "image/png", bytes: expect.anything() });
     expect(await files()).toHaveLength(3);
 
     await service.removeImage(user, org, pet.id, photo.id);
     expect(await files()).toHaveLength(1);
-    expect(await failure(service.readImage(photo.id, 480))).toBe("NOT_FOUND");
+    expect(await failure(showImage(photo.id, 480))).toBe("NOT_FOUND");
   });
 
   test("gallery: invalid files are rejected and concurrent uploads cannot exceed the limit", async () => {
@@ -323,17 +332,17 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     const { org, user } = await setup();
     const pet = await service.create(user, org, input());
     const image = await service.addImage(user, org, pet.id, jpeg);
-    expect((await service.getPublished(pet.slug)).publisher.name).toBe("Refugio");
+    expect((await fullPage(pet.slug)).publisher.name).toBe("Refugio");
     await handle.db.update(organizations).set({ archivedAt: new Date() }).where(eq(organizations.id, org));
     expect(await failure(service.getPublished(pet.slug))).toBe("NOT_FOUND");
-    expect(await failure(service.readImage(image.id))).toBe("NOT_FOUND");
+    expect(await failure(showImage(image.id))).toBe("NOT_FOUND");
     expect((await service.searchCatalog({ ...page, search: pet.name })).total).toBe(0);
 
     const [person] = await handle.db.insert(users).values({ name: "Ana Quispe", email: `pets-${run}@example.test` }).returning();
     const personal = await newOrg({ kind: "personal", personalOwnerId: person.id, name: "Ana Quispe (personal)", phone: "+51999999999", city: "Cusco" });
     const own = await service.create(member(personal), personal, input());
     const expected = { kind: "personal", name: "Particular", city: "Cusco", region: null, bio: null, website: null, phone: null } as const;
-    expect((await service.getPublished(own.slug)).publisher).toEqual(expected);
+    expect((await fullPage(own.slug)).publisher).toEqual(expected);
     expect((await service.searchCatalog({ ...page, search: own.name })).pets[0].publisher).toEqual(expected);
   });
 });

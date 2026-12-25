@@ -13,7 +13,9 @@ import {
   type PetImageResizer,
   type PetImageStorage,
   type PetRepository,
+  type PublicPet,
   type PublishedPet,
+  type ReservedPet,
 } from "./ports";
 
 type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
@@ -45,19 +47,25 @@ export class PetService {
   }
 
   /**
-   * Any non-deleted pet can be opened by its link, whatever its status (legacy `Public\PetController::show`). Links use
-   * the current slug, a previous one or the permanent id: compare `slug` with the reference to know if it is canonical.
+   * Any non-deleted pet can be opened by its link, but a reserved one only shows what identifies it (decision 1B). Links
+   * use the current slug, a previous one or the permanent id: compare `slug` with the reference to know if it is canonical.
    */
-  async getPublished(reference: string): Promise<PublishedPet> {
+  async getPublished(reference: string): Promise<PublicPet | ReservedPet> {
     const pet = await this.repo.findPublished(reference);
     if (!pet) throw petNotFound();
-    return withSafePublisher(pet);
+    if (pet.status === "withheld") return { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.images[0] ?? null };
+    return { ...withSafePublisher(pet), status: pet.status };
+  }
+
+  /** The photo, if anyone may see it now. Its bytes are read apart, so a cached copy can be confirmed without them. */
+  async getPublishedImage(imageId: string): Promise<PetImage> {
+    const image = await this.repo.findPublishedImage(imageId);
+    if (!image) throw imageNotFound();
+    return image;
   }
 
   /** The photo as stored, or a smaller WebP copy when `width` is given and the photo is wider. */
-  async readImage(imageId: string, width?: PetImageWidth): Promise<{ contentType: PetImageType; bytes: Uint8Array }> {
-    const image = await this.repo.findPublishedImage(imageId);
-    if (!image) throw imageNotFound();
+  async readImage(image: PetImage, width?: PetImageWidth): Promise<{ contentType: PetImageType; bytes: Uint8Array }> {
     const small = width && width < image.width ? await this.resized(image.storageKey, width) : null;
     if (small) return { contentType: "image/webp", bytes: small };
     const bytes = await this.storage.get(image.storageKey);
@@ -75,6 +83,14 @@ export class PetService {
 
   async get(userId: string, organizationId: string, petId: string): Promise<Pet> {
     return this.requirePet(userId, organizationId, petId, "pets:view");
+  }
+
+  /** Members see every photo, whatever the public may see. */
+  async getImage(userId: string, organizationId: string, petId: string, imageId: string): Promise<PetImage> {
+    await this.authorizer.authorize(userId, organizationId, "pets:view");
+    const image = await this.repo.findImage(organizationId, petId, imageId);
+    if (!image) throw imageNotFound();
+    return image;
   }
 
   async create(userId: string, organizationId: string, input: PetInput & { status: ManualPetStatus }): Promise<Pet> {

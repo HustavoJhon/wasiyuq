@@ -157,8 +157,10 @@ export const petPublisherSchema = z.object({
 export const publicPetSummarySchema = z.object({ ...petCore, cover: petImageSchema.nullable(), publisher: petPublisherSchema });
 export type PublicPetSummary = z.infer<typeof publicPetSummarySchema>;
 
+/** The full public page. A reserved pet never has one: see `reservedPetSchema`. */
 export const publicPetSchema = z.object({
   ...petCore,
+  status: z.enum(["available", "in_process", "adopted"]),
   color: z.string().nullable(),
   description: z.string().nullable(),
   healthSummary: z.string().nullable(),
@@ -166,6 +168,18 @@ export const publicPetSchema = z.object({
   publisher: petPublisherSchema.extend({ bio: z.string().nullable(), website: z.string().nullable(), phone: z.string().nullable() }),
 });
 export type PublicPet = z.infer<typeof publicPetSchema>;
+
+/**
+ * Everything the public may know about a reserved pet: enough to recognize it and its state. Strict, so a field added
+ * by mistake breaks the tests instead of being published.
+ */
+export const reservedPetSchema = z
+  .object({ slug: z.string(), name: z.string(), species: z.enum(petSpecies), status: z.literal("withheld"), cover: petImageSchema.nullable() })
+  .strict();
+export type ReservedPet = z.infer<typeof reservedPetSchema>;
+
+export const publicPetPageSchema = z.discriminatedUnion("status", [publicPetSchema, reservedPetSchema]);
+export type PublicPetPage = z.infer<typeof publicPetPageSchema>;
 
 /** The management view, only for members with `pets:view`. */
 export const petSchema = z.object({

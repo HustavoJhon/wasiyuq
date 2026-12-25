@@ -81,3 +81,9 @@ export const actorOf = (c: Context<AppEnv>) => {
   const { user } = currentAuth(c);
   return { userId: user.id, email: user.email, name: user.name };
 };
+
+/** Default for responses that do not choose their own, errors included. */
+export const cacheControl = (value: string): MiddlewareHandler<AppEnv> => async (c, next) => {
+  await next();
+  if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", value);
+};
