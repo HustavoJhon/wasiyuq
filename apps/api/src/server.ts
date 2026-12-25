@@ -111,6 +111,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   const trustProxy = authConfig?.trustProxy ?? false;
   const server = Bun.serve({
     port: options.port ?? Number(env.PORT ?? 3001),
+    // Development and test servers listen on loopback only; production binds to every interface unless HOST is set.
+    hostname: env.HOST || (env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
     fetch(request, bunServer) {
       // Always overwrite the client IP header: clients can never choose the key used for rate limiting.
       const headers = new Headers(request.headers);
