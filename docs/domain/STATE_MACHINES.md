@@ -119,15 +119,16 @@ stateDiagram-v2
   [*] --> withheld: alta reservada
   available --> withheld: manual (pets:update)
   withheld --> available: manual (pets:update)
-  available --> in_process: adopción (fase futura)
-  in_process --> adopted: adopción (fase futura)
-  in_process --> available: adopción (fase futura)
+  available --> in_process: solicitud aprobada
+  withheld --> in_process: solicitud aprobada
+  in_process --> adopted: entrega confirmada
+  in_process --> withheld: adopción aprobada que se cae
   adopted --> [*]
 ```
 
-- La API solo permite las transiciones manuales. Las de adopción están definidas en `modules/pets/src/domain/status.ts`, pero ningún endpoint las ejecuta: las usará el módulo de Adopciones.
+- Las rutas de mascotas solo permiten las transiciones manuales. Las de adopción están definidas en `modules/pets/src/domain/status.ts` y solo las ejecuta `modules/adoptions` (§5.6).
 - El cambio se guarda comparando el estado anterior; si otra persona lo modificó a la vez, responde 409.
-- Pendiente: qué ocurre si se cancela una adopción ya aprobada (`adopted` es terminal por ahora).
+- `adopted` es terminal: qué ocurre con una devolución sigue sin decidirse.
 
 ### 5.5 Archivo y eliminación de mascotas (Fase 4.2)
 
@@ -148,8 +149,40 @@ stateDiagram-v2
 | Archivar | Sí, pasa a `withheld` | Sí | No (409) | Sí |
 | Restaurar | — | Vuelve `withheld` | — | Vuelve `adopted` |
 | Eliminar, sin procesos | Sí | Sí | No (409) | No (409) |
-| Eliminar, sin poder comprobarlo (**hoy**) | No (409) | No (409) | No (409) | No (409) |
+| Eliminar, sin poder comprobarlo | No (409) | No (409) | No (409) | No (409) |
 
 - Con un proceso de adopción activo tampoco se puede archivar ni eliminar.
 - La base impide que una mascota archivada esté `available` o `in_process` (`pets_archived_status`).
 - Archivar y restaurar se pueden repetir sin efecto. Cualquier otro cambio sobre una archivada responde 409.
+
+### 5.6 Adopción (Fase 5)
+
+Sustituye al comportamiento anterior (§2) según [`ADOPTION_POLICY_DECISIONS.md`](../business/ADOPTION_POLICY_DECISIONS.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: postular
+  pending --> approved: aprobar (equipo)
+  pending --> rejected: no aceptar (equipo)
+  pending --> rejected: la mascota se entregó a otra familia
+  pending --> cancelled: retirarse (quien postula)
+  approved --> completed: confirmar entrega (equipo)
+  approved --> cancelled: cancelar (equipo o quien postula)
+  completed --> [*]
+  rejected --> [*]
+  cancelled --> [*]
+```
+
+| Paso | Requiere | Mascota | `closure` | Correo |
+|---|---|---|---|---|
+| Postular | Mascota `available`, sin otra solicitud abierta propia, no poder decidir sobre ella | Sin cambios | — | A quienes deciden |
+| Aprobar | Que no haya otra aprobada | `in_process` | — | A quien postuló |
+| No aceptar | — | Sin cambios | `team` | A quien postuló |
+| Confirmar entrega | — | `adopted`; las demás abiertas pasan a `rejected` | `pet_adopted` en las demás | A las demás personas |
+| Cancelar | Aprobada | `withheld` | `team` | A quien postuló |
+| Retirarse | Abierta | `withheld` si estaba aprobada | `applicant` | A quienes deciden, si estaba aprobada |
+
+- Cada paso bloquea la fila de la mascota antes de leer sus solicitudes, así que dos decisiones simultáneas ocurren una tras otra y la segunda se evalúa con el estado nuevo.
+- La base garantiza una sola solicitud abierta por persona y mascota (`adoptions_open_unique`) y una sola elegida por mascota (`adoptions_chosen_unique`).
+- Cada paso queda en `adoption_events` con su autor, fecha y nota interna.
+- Al confirmar la entrega se emite el aviso `completed`: es el punto donde empezarán los seguimientos.

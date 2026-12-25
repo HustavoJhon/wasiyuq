@@ -17,7 +17,7 @@
 
 **3B.** Una mascota adoptada o con un proceso activo no se elimina. Archivar la retira del público y de las listas, conserva todo y registra quién y cuándo. La archiva y restaura quien tiene `pets:delete`. Una mascota restaurada vuelve **reservada** (o adoptada, si lo estaba): publicarla de nuevo es una decisión expresa del equipo.
 
-> **Dependencia de Adopciones.** Para eliminar hay que demostrar que no existe ningún proceso abierto, y eso solo lo sabrá `modules/adoptions`. Hasta entonces la respuesta es «desconocido» y **ninguna mascota se puede eliminar**, solo archivar. Contrato: `AdoptionProcesses` en `modules/pets/src/application/ports.ts`.
+> **Desde la Fase 5** el módulo de Adopciones responde si hay solicitudes abiertas, y eliminar ya es posible cuando no las hay. La web lo ofrece solo desde el archivo. Contrato: `AdoptionProcesses` en `modules/pets/src/application/ports.ts`.
 
 **4C.** Cada dirección usada queda reservada para siempre a su mascota, aunque se archive o elimine. Las anteriores y el identificador permanente (`/mascotas/{id}`, adecuado para QR) responden 301 hacia la actual.
 
@@ -25,7 +25,7 @@
 
 1. ¿Las fichas `in_process` y `adopted` deben seguir completas, con contacto? Hoy sí: la decisión 1B solo trata las reservadas.
 2. ¿Cuánto tiempo se conservan los datos y fotos de mascotas archivadas o eliminadas? Hoy, indefinidamente. Conviene fijarlo con asesoría legal.
-3. Al implementar Adopciones: ¿puede eliminarse una mascota con procesos ya cerrados sin adopción?
+3. Una mascota con procesos ya cerrados sin adopción se puede eliminar (borrado lógico): criterio prudente de la Fase 5, pendiente de confirmar.
 
 ---
 

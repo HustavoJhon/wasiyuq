@@ -49,9 +49,14 @@ Registro de decisiones con su motivo y la prueba que las respalda. Varias surgie
 | S-42 | La ficha de una mascota reservada se reduce en el servidor (`PetService`), con un contrato estricto; sus otras fotos no se sirven | Exposición de contacto e historia por la API aunque la web los oculte | `pets-api.test.ts` («reserved pets…»), E2E |
 | S-43 | Las notas internas de salud no forman parte de `Pet`: las consultas no leen la columna salvo dos métodos con permisos propios. No se buscan, no se listan y la web no las guarda al salir | Fuga por un campo añadido por descuido, una búsqueda o una caché | `pets-api.test.ts` («internal health notes…», 8 roles), E2E (respuestas recibidas por el navegador) |
 | S-44 | API privada con `no-store`; pública y fotos con `no-cache`; la visibilidad se comprueba antes de responder 304 | Copias visibles después de reservar, archivar o eliminar | `pets-api.test.ts` |
-| S-45 | Eliminar una mascota se rechaza si no se puede comprobar que no tiene adopciones; el cambio es condicional al estado comprobado | Pérdida de trazabilidad por ausencia del módulo o por concurrencia | `pet-service.test.ts` |
+| S-45 | Eliminar o archivar una mascota pregunta por sus adopciones con la fila bloqueada, dentro de la misma transacción; sin respuesta, eliminar se rechaza | Pérdida de trazabilidad por ausencia del módulo o por concurrencia | `pet-service.test.ts`, `adoption-service.test.ts` |
 | S-46 | Una dirección pertenece a una sola mascota para siempre y no puede tener forma de id | Que otra organización se quede con los enlaces compartidos de una mascota | `pet-service.test.ts`, `pets-api.test.ts` |
 | S-47 | `/ready` usa una conexión propia, comparte la comprobación entre peticiones simultáneas y la renueva si se bloquea | Falsos 503 con el pool ocupado o tras inactividad; agotar conexiones desde un endpoint público | `outages.test.ts` |
+| S-48 | Los datos de quien postula exigen `adoptions:update-status`; el listado los omite en el servidor y los contratos son estrictos. La web no los guarda al salir | Exposición de vivienda, familia y contacto a todo el equipo | `adoptions-api.test.ts` («RBAC…», 8 roles) |
+| S-49 | Las notas internas solo salen por el detalle del equipo, nunca hacia quien postula ni en correos, y nadie abre su propia solicitud desde el equipo | Filtrar valoraciones sobre una persona | `adoptions-api.test.ts`, `adoption-service.test.ts`, E2E |
+| S-50 | Todo paso de una adopción bloquea la mascota; índices únicos parciales como segunda barrera | Dos personas aprobadas, solicitudes duplicadas o entrega y retirada simultáneas | `adoption-service.test.ts` («simultaneous attempts…»), `adoptions-schema.test.ts` |
+| S-51 | Los correos de adopción solo llevan nombres y un enlace que exige sesión y permiso; 20 envíos por hora y persona | Datos personales en buzones; uso del formulario para enviar correo masivo | `adoptions-api.test.ts` |
+| S-52 | Las solicitudes referencian mascota, organización y persona con `RESTRICT` | Borrado implícito del historial | `adoptions-schema.test.ts` |
 
 ## Riesgos aceptados / pendientes
 

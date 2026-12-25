@@ -42,6 +42,13 @@
 | BR-ADP-06 | Al cancelar adopción: estado `cancelled` y mascota vuelve a `available`. Transaccional. | `AdoptionService::cancel()` | Hecho |
 | BR-ADP-07 | La solicitud captura datos de screening (motivación, por qué esa mascota, vivienda/propiedad/patio, composición familiar, niños, otras mascotas, horas solo, experiencia, plan veterinario, acuerdo) según modelo/migraciones. Validaciones exactas **pendientes de verificar** en Form Requests/controladores. | `Adoption` fillable/casts, migraciones screening, UI `Public/Pets/Show.vue` | Hecho (campos) / Pendiente (validaciones) |
 | BR-ADP-08 | Adopciones tienen revisor opcional y pueden almacenar `acta_path`; generación de acta/certificado existe como jobs/vistas PDF (flujo de disparo a verificar). | `Adoption` campos, `Jobs/GenerateAdoptionActaJob`, `GenerateAdoptionCertificateJob`, `resources/views/pdfs/*` | Parcial |
+| BR-ADP-09 | Una mascota recibe varias solicitudes mientras está disponible; postular no la saca del catálogo. **Sustituye a BR-ADP-02 en 2.0.** | `AdoptionService.submit`, decisión 1 | Decisión (2026-12-25) |
+| BR-ADP-10 | Solo puede haber una solicitud aprobada por mascota; las demás esperan y se cierran al entregarla. | `assertCanBeChosen`, `adoptions_chosen_unique` | Decisión (2026-12-25) |
+| BR-ADP-11 | La mascota pasa a `in_process` al aprobar y a `adopted` al confirmar la entrega. **Sustituye a BR-ADP-03 y BR-ADP-05.** | `nextOutcome`, decisión 2 | Decisión (2026-12-25) |
+| BR-ADP-12 | Si una adopción aprobada se cancela, la mascota vuelve reservada. **Sustituye a BR-ADP-04 y BR-ADP-06.** | `nextOutcome`, decisión 2 | Decisión (2026-12-25) |
+| BR-ADP-13 | Los datos de quien postula solo los ve quien puede decidir. | `AdoptionService.list/get`, decisión 3 | Decisión (2026-12-25) |
+| BR-ADP-14 | Quien decide no postula a mascotas de su organización ni revisa su propia solicitud. | `own_team`, `own_application` | Criterio prudente (2026-12-25) |
+| BR-ADP-15 | Con solicitudes abiertas no se archiva ni elimina la mascota, ni se archiva la organización. | `openAdoptions` | Decisión 3B y criterio prudente (2026-12-25) |
 
 ## 4. Seguimientos
 

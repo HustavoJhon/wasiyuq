@@ -201,3 +201,14 @@ Detalle: `docs/modernization/TARGET_STACK.md`, `docs/modernization/TARGET_ARCHIT
 - **Rendimiento:** código inicial de 200 a 189 KB comprimidos, al cargar el panel y las notificaciones solo tras iniciar sesión. Las fotos del catálogo pesan lo mismo; al recargar se confirman con 304 (8 KB en total).
 - **Pruebas:** 253 automatizadas (validation 12, api-client 4, db 35, web 25, organizations 36, identity 59, pets 33, api 49) y 16 E2E.
 - **Sin cambios en:** bases de datos originales, respaldos y volúmenes. No se implementaron adopciones ni seguimientos. Sin despliegue.
+
+## 21. Resultado Fase 5 (adopciones, 2026-12-25)
+- **Proceso completo:** postular, revisar, aprobar, confirmar la entrega, no aceptar, cancelar y retirarse, con historial y avisos por correo. Contrato en [`API_ADOPTIONS_CONTRACT.md`](technical/API_ADOPTIONS_CONTRACT.md).
+- **Cuatro decisiones de negocio** confirmadas, dos de las cuales cambian reglas del sistema anterior: [`ADOPTION_POLICY_DECISIONS.md`](business/ADOPTION_POLICY_DECISIONS.md), con las preguntas que siguen abiertas.
+- **Base de datos:** migración aditiva `0005_adoptions` (`adoptions`, `adoption_events`), aplicada en desarrollo y test. Sin cascadas.
+- **Privacidad:** los datos de quien postula solo los recibe quien decide; las notas internas nunca salen del equipo.
+- **Concurrencia:** la fila de la mascota es el bloqueo común de solicitudes, decisiones, archivo y eliminación.
+- **Mascotas:** eliminar deja de estar bloqueado cuando no hay solicitudes abiertas.
+- **Datos demo:** siete solicitudes ficticias; las mascotas que ya estaban «En proceso» o «Adoptado» tienen ahora su registro.
+- **Pruebas:** 279 automatizadas (validation 15, api-client 4, db 38, web 29, organizations 36, identity 59, pets 33, adoptions 10, api 55) y 18 E2E.
+- **No incluido:** acta en PDF, seguimientos, DNI, supervisión global. Sin despliegue.
