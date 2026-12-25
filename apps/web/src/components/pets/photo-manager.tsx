@@ -32,7 +32,7 @@ export function PhotoManager({ photos, uploading = 0, busy, onAdd, onRemove, onM
   return (
     <div>
       <ul
-        className="grid grid-cols-3 gap-3 sm:grid-cols-4"
+        className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-3 sm:grid-cols-4"
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -106,7 +106,7 @@ const PhotoAction = ({ label, disabled, onClick, children }: { label: string; di
     title={label}
     disabled={disabled}
     onClick={onClick}
-    className="grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition-colors hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+    className="grid h-11 w-11 shrink-0 place-items-center sm:h-9 sm:w-9 rounded-full bg-black/60 text-white backdrop-blur transition-colors hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
   >
     {children}
   </button>

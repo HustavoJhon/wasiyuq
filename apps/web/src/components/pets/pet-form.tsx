@@ -9,7 +9,7 @@ import {
   type CreatePetRequest,
   type Pet,
 } from "@wasiyuq/validation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { FormField } from "../form-field";
 import { ChoiceGroup } from "../ui/choice-group";
 import { Textarea } from "../ui/input";
@@ -43,30 +43,49 @@ interface PetFormProps {
   /** Field errors reported by the API. */
   serverErrors?: Record<string, string>;
   onSubmit: (values: PetFormValues) => void;
+  /** Any change made by the user. */
+  onEdit?: () => void;
+  /** The form was not sent because this many fields need attention. */
+  onInvalid?: (fields: number) => void;
   children?: ReactNode;
 }
 
 /** Fields shared by "new" and "edit". Validates with the same schema as the API before sending anything. */
-export function PetForm({ id, pet, serverErrors = {}, onSubmit, children }: PetFormProps) {
+export function PetForm({ id, pet, serverErrors = {}, onSubmit, onEdit, onInvalid, children }: PetFormProps) {
   const [invalid, setInvalid] = useState<Record<string, string>>({});
-  const errors = { ...serverErrors, ...invalid };
+  /** Fields changed since the last attempt: their old error no longer applies. */
+  const [corrected, setCorrected] = useState<ReadonlySet<string>>(new Set());
+  const errors = Object.fromEntries(Object.entries({ ...serverErrors, ...invalid }).filter(([name]) => !corrected.has(name)));
+
+  const edit = (event: ChangeEvent<HTMLFormElement>) => {
+    const { name } = event.target as unknown as HTMLInputElement;
+    if (name && errors[name]) setCorrected((names) => new Set(names).add(name));
+    onEdit?.();
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
+    setCorrected(new Set());
     const result = readPetForm(form);
-    if (result.success) {
+    // Browsers report "2e" in a number field as empty: without this it would be silently dropped.
+    const unreadable = ["ageYears", "ageMonths"].filter((name) => (form.elements.namedItem(name) as HTMLInputElement).validity?.badInput);
+    if (result.success && unreadable.length === 0) {
       setInvalid({});
       return onSubmit(result.data);
     }
-    const found = Object.fromEntries(result.error.issues.map((issue) => [String(issue.path[0]), issue.message]));
+    const found = {
+      ...Object.fromEntries((result.error?.issues ?? []).map((issue) => [String(issue.path[0]), issue.message])),
+      ...Object.fromEntries(unreadable.map((name) => [name, "Escribe un número entero"])),
+    };
     setInvalid(found);
+    onInvalid?.(Object.keys(found).length);
     const first = form.elements.namedItem(Object.keys(found)[0]!);
     (first instanceof RadioNodeList ? (first[0] as HTMLElement) : (first as HTMLElement | null))?.focus();
   };
 
   return (
-    <form id={id} noValidate onSubmit={submit} className="grid gap-12">
+    <form id={id} noValidate onSubmit={submit} onChange={edit} className="grid gap-12">
       <Group title="Lo esencial">
         <FormField label="Nombre" name="name" defaultValue={pet?.name} maxLength={255} autoComplete="off" error={errors.name} />
         <ChoiceGroup legend="Especie" name="species" defaultValue={pet?.species} error={errors.species} options={petSpecies.map((value) => ({ value, label: petSpeciesLabels[value].one }))} />
@@ -80,7 +99,7 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, children }: PetF
         />
       </Group>
 
-      <Group title="Características">
+      <Group title="Características" note="Opcional">
         <div className="grid gap-6 sm:grid-cols-2">
           <FormField label="Raza" name="breed" defaultValue={pet?.breed ?? ""} maxLength={255} placeholder="Mestizo" error={errors.breed} />
           <FormField label="Color" name="color" defaultValue={pet?.color ?? ""} maxLength={255} placeholder="Negro y canela" error={errors.color} />
@@ -95,7 +114,7 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, children }: PetF
         </fieldset>
       </Group>
 
-      <Group title="Su historia">
+      <Group title="Su historia" note="Opcional">
         <TextField label="Descripción" name="description" rows={6} defaultValue={pet?.description} hint="Su carácter, cómo llegó y qué hogar necesita." error={errors.description} />
         <TextField label="Información sanitaria" name="medicalNotes" rows={4} defaultValue={pet?.medicalNotes} hint="Vacunas, esterilización, tratamientos. Se muestra en la ficha pública." error={errors.medicalNotes} />
       </Group>
@@ -104,9 +123,11 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, children }: PetF
   );
 }
 
-export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Group = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
   <section className="grid gap-6">
-    <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+    <h2 className="flex items-baseline gap-2.5 text-lg font-semibold tracking-tight">
+      {title} {note && <span className="text-sm font-normal tracking-normal text-muted-foreground">{note}</span>}
+    </h2>
     {children}
   </section>
 );
