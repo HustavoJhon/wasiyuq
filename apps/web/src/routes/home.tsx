@@ -20,11 +20,13 @@ export function HomePage() {
   if (!me) return null;
   const modules = visibleModules(detail?.permissions ?? []);
 
+  const upcoming = modules.filter((m) => !("to" in m)).map((m) => m.label.toLowerCase());
+
   return (
-    <div className="grid gap-6">
+    <div className="grid max-w-3xl gap-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Hola, {me.user.name}</h1>
-        <p className="text-muted-foreground">Este es tu panel de WASIYUQ.</p>
+        <h1 className="text-title">Hola, {me.user.name}</h1>
+        <p className="mt-1 text-muted-foreground">Este es tu panel de WASIYUQ.</p>
       </div>
       {search.verified === "1" && me.user.emailVerified && (
         <Alert variant="success">
@@ -41,39 +43,38 @@ export function HomePage() {
             <CardDescription>
               {active.kind === "personal"
                 ? "Tu espacio como adoptante. Para gestionar un albergue, crea una organización o acepta una invitación."
-                : "Organización activa. Los módulos operativos se habilitarán en próximas fases."}
+                : "Organización activa."}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {active.kind === "organization" && (
-              <div>
-                <h3 className="mb-2 text-sm font-medium">Módulos disponibles para tu rol</h3>
-                {modules.length ? (
-                  <ul className="flex flex-wrap gap-2">
-                    {modules.map((m) => (
-                      <li key={m.key}>
-                        <Badge variant="outline">{m.label} · próximamente</Badge>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Tu rol no tiene acceso a módulos operativos.</p>
-                )}
-              </div>
-            )}
             <div className="flex flex-wrap gap-2">
               {active.kind === "organization" ? (
-                <Button asChild variant="outline">
-                  <Link to="/app/organizations/$orgId" params={{ orgId: active.organizationId }}>
-                    Ver organización
-                  </Link>
-                </Button>
+                <>
+                  {modules.map(
+                    (m) =>
+                      "to" in m && (
+                        <Button key={m.key} asChild>
+                          <Link to={m.to} params={{ orgId: active.organizationId }}>
+                            {m.label}
+                          </Link>
+                        </Button>
+                      ),
+                  )}
+                  <Button asChild variant="outline">
+                    <Link to="/app/organizations/$orgId" params={{ orgId: active.organizationId }}>
+                      Ver organización
+                    </Link>
+                  </Button>
+                </>
               ) : (
                 <Button asChild>
                   <Link to="/app/organizations">Crear o elegir organización</Link>
                 </Button>
               )}
             </div>
+            {active.kind === "organization" && upcoming.length > 0 && (
+              <p className="text-sm leading-relaxed text-muted-foreground">Próximamente: {upcoming.join(", ")}.</p>
+            )}
           </CardContent>
         </Card>
       )}

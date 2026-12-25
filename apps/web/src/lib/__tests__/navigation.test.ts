@@ -15,6 +15,15 @@ describe("permission-aware navigation", () => {
     expect(labels(navigationFor({ platformRole: "user", activeOrganization: org, permissions: ["pets:view"] }))).toContain("Mi organización");
   });
 
+  test("pets are reachable in any context, but only with permission to see them", () => {
+    for (const kind of ["organization", "personal"] as const) {
+      const pets = navigationFor({ platformRole: "user", activeOrganization: { id: "o", kind }, permissions: ["pets:view"] }).find((i) => i.label === "Mascotas");
+      expect(pets).toMatchObject({ to: "/app/organizations/$orgId/pets", params: { orgId: "o" } });
+      expect(labels(navigationFor({ platformRole: "user", activeOrganization: { id: "o", kind }, permissions: ["blog:view"] }))).not.toContain("Mascotas");
+    }
+    expect(labels(navigationFor({ platformRole: "platform_admin", activeOrganization: null, permissions: [] }))).not.toContain("Mascotas");
+  });
+
   test("administration only for platform admins", () => {
     expect(labels(navigationFor({ platformRole: "platform_admin", activeOrganization: null, permissions: [] }))).toContain("Administración");
     expect(labels(navigationFor({ platformRole: "user", activeOrganization: null, permissions: [] }))).not.toContain("Administración");

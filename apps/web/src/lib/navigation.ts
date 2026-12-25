@@ -24,6 +24,9 @@ export function navigationFor({ platformRole, activeOrganization, permissions }:
     { label: "Inicio", to: "/app" },
     { label: "Organizaciones", to: "/app/organizations" },
   ];
+  if (activeOrganization && permissions.includes("pets:view")) {
+    items.splice(1, 0, { label: "Mascotas", to: "/app/organizations/$orgId/pets", params: { orgId: activeOrganization.id } });
+  }
   if (activeOrganization && activeOrganization.kind === "organization") {
     items.push({
       label: manages(permissions) ? "Gestionar organización" : "Mi organización",
@@ -36,16 +39,16 @@ export function navigationFor({ platformRole, activeOrganization, permissions }:
   return items;
 }
 
-/** Organization modules (future phases) and whether the current role can see them. */
+/** Organization modules and whether the current role can see them. Only the ones with a route are built. */
 export const moduleCatalog = [
-  { key: "pets", label: "Mascotas", permission: "pets:view" },
+  { key: "pets", label: "Mascotas", permission: "pets:view", to: "/app/organizations/$orgId/pets" },
   { key: "adoptions", label: "Adopciones", permission: "adoptions:view" },
   { key: "follow-ups", label: "Seguimientos", permission: "follow-ups:view" },
   { key: "blog", label: "Blog", permission: "blog:view" },
   { key: "events", label: "Eventos", permission: "events:view" },
   { key: "announcements", label: "Anuncios", permission: "announcements:view" },
   { key: "reports", label: "Reportes", permission: "reports:view" },
-] as const satisfies readonly { key: string; label: string; permission: OrganizationPermission }[];
+] as const satisfies readonly { key: string; label: string; permission: OrganizationPermission; to?: string }[];
 
 export function visibleModules(permissions: readonly OrganizationPermission[]) {
   return moduleCatalog.filter((module) => permissions.includes(module.permission));
