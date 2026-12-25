@@ -7,6 +7,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, "../..", "VITE_");
   return {
     envDir: "../..",
+    // Servers running at the same time (development and E2E) must not share it: one rebuilding it breaks the other.
+    cacheDir: process.env.VITE_CACHE_DIR || "node_modules/.vite",
     plugins: [react()],
     server: {
       port: 5173,

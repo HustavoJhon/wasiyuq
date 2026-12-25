@@ -61,7 +61,7 @@ export default defineConfig({
       url: WEB_URL,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { VITE_API_PROXY_TARGET: `http://localhost:${API_PORT}` },
+      env: { VITE_API_PROXY_TARGET: `http://localhost:${API_PORT}`, VITE_CACHE_DIR: `node_modules/.vite-e2e-${WEB_PORT}` },
     },
   ],
 });
