@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
 import {
   petGenderLabels,
   petGenders,
@@ -11,7 +11,9 @@ import {
   type PetSize,
   type PetSpecies,
   type PetStatus,
+  type PublicPet,
   type PublicPetsQuery,
+  type PublicPetsResponse,
 } from "@wasiyuq/validation";
 import { api } from "./api";
 
@@ -29,6 +31,20 @@ export const organizationPetsQuery = (orgId: string, query: OrganizationPetsQuer
 export const petQuery = (orgId: string, petId: string) =>
   queryOptions({ queryKey: [...petKeys.organization(orgId), "detail", petId], queryFn: () => api.pet(orgId, petId), select: (data) => data.pet });
 
+/** What the catalog already knows about a pet, to draw its page before the full record arrives. */
+export function petFromCatalog(queryClient: QueryClient, slug: string): { pet: PublicPet } | undefined {
+  for (const [, page] of queryClient.getQueriesData<PublicPetsResponse>({ queryKey: [...petKeys.catalog, "list"] })) {
+    const found = page?.pets.find((pet) => pet.slug === slug);
+    if (!found) continue;
+    const { cover, publisher, ...core } = found;
+    return { pet: { ...core, images: cover ? [cover] : [], color: null, description: null, medicalNotes: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
+  }
+  return undefined;
+}
+
+/** Links the catalog photo with the one on the pet page, so the first grows into the second. */
+export const petTransitionName = (slug: string) => `pet-${slug}`;
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function formatAge(pet: { ageYears: number | null; ageMonths: number | null }): string | null {
@@ -36,6 +52,8 @@ export function formatAge(pet: { ageYears: number | null; ageMonths: number | nu
   const parts = [pet.ageYears > 0 && plural(pet.ageYears, "año", "años"), pet.ageMonths > 0 && plural(pet.ageMonths, "mes", "meses")].filter(Boolean);
   return parts.length ? parts.join(" y ") : "Menos de un mes";
 }
+
+export const petCount = (n: number) => plural(n, "mascota", "mascotas");
 
 /** One quiet line under the name: breed (or species) and approximate age. */
 export function summarize(pet: { species: PetSpecies; breed: string | null; ageYears: number | null; ageMonths: number | null }): string {
@@ -53,6 +71,12 @@ export interface CatalogSearch {
   search?: string;
   sort?: "oldest";
   page?: number;
+}
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Results the visitor was browsing before opening a pet. */
+    catalog?: CatalogSearch;
+  }
 }
 export interface ManagementSearch {
   status?: PetStatus;

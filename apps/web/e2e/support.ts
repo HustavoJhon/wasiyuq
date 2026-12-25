@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const MAILPIT_API = process.env.MAILPIT_API_URL ?? "http://127.0.0.1:58025";
@@ -77,4 +78,10 @@ export async function verifiedUser(browser: Browser, name: string, viewport?: { 
 
 export async function sessionCookie(context: BrowserContext) {
   return (await context.cookies()).find((c) => c.name.endsWith("session_token"));
+}
+
+/** Automated WCAG 2.1 A/AA checks: they catch contrast, names, roles and structure, not everything. */
+export async function expectAccessible(page: Page, where: string) {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), `accessibility of ${where}`).toEqual([]);
 }

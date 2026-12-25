@@ -101,6 +101,16 @@ export type PublicPetsQuery = z.input<typeof publicPetsQuerySchema>;
 export const organizationPetsQuerySchema = z.object({ ...listQuery(20), status: filter(z.enum(petStatuses)) });
 export type OrganizationPetsQuery = z.input<typeof organizationPetsQuerySchema>;
 
+/** Widths (px) in which photos can be requested with `?w=`. Anything else would let clients fill the storage. */
+export const petImageWidths = [160, 480, 960] as const;
+export type PetImageWidth = (typeof petImageWidths)[number];
+export const petImageQuerySchema = z.object({
+  w: z
+    .enum(petImageWidths.map(String) as [string, ...string[]])
+    .transform((value) => Number(value) as PetImageWidth)
+    .optional(),
+});
+
 export const petImageSchema = z.object({
   id: z.string().uuid(),
   url: z.string(),

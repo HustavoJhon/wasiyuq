@@ -4,17 +4,21 @@ import type { Pet } from "@wasiyuq/validation";
 import { ChevronLeft, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "../components/confirm-dialog";
+import { PageMessage } from "../components/page-message";
 import { Group, PetForm, type PetFormValues } from "../components/pets/pet-form";
 import { PetStatusLabel } from "../components/pets/pet-status";
 import { PhotoManager, type ManagedPhoto } from "../components/pets/photo-manager";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { ChoiceGroup } from "../components/ui/choice-group";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { Skeleton } from "../components/ui/skeleton";
+import { useUnsavedChanges } from "../components/unsaved-changes";
 import { api, errorMessage, fieldErrors, queryKeys } from "../lib/api";
 import { preparePhoto } from "../lib/image-upload";
 import { petKeys, petQuery } from "../lib/pets";
+import { photoUrl } from "../lib/photos";
+import { cn } from "../lib/utils";
 import { usePublication } from "./organization-pets";
 
 const newRoute = getRouteApi("/app/organizations/$orgId/pets/new");
@@ -42,11 +46,16 @@ function EditorFrame({ orgId, title, aside, children }: { orgId: string; title: 
 }
 
 /** Always within reach on long forms, on any screen. */
-const SaveBar = ({ children }: { children: ReactNode }) => (
+const SaveBar = ({ dirty, invalid, children }: { dirty: boolean; invalid: number; children: ReactNode }) => (
   <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/85 backdrop-blur-xl">
     <div className="container py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {/* Same column as the form (see AppShell). */}
-      <div className="flex max-w-2xl items-center justify-end gap-2 md:ml-[238px]">{children}</div>
+      <div className="flex max-w-2xl items-center justify-end gap-2 md:ml-[238px]">
+        <p role="status" className={cn("mr-auto text-sm", invalid ? "font-medium text-destructive" : "text-muted-foreground")}>
+          {invalid ? (invalid === 1 ? "Revisa 1 campo" : `Revisa ${invalid} campos`) : dirty ? "Cambios sin guardar" : ""}
+        </p>
+        {children}
+      </div>
     </div>
   </div>
 );
@@ -67,6 +76,8 @@ export function NewPetPage() {
   const refresh = useRefreshPets(orgId);
   const [queue, setQueue] = useState<(ManagedPhoto & { blob: Blob })[]>([]);
   const [preparing, setPreparing] = useState(0);
+  const [invalid, setInvalid] = useState(0);
+  const unsaved = useUnsavedChanges();
 
   // Release the previews when leaving the page.
   const previews = useRef(queue);
@@ -75,6 +86,7 @@ export function NewPetPage() {
 
   const addPhotos = async (files: File[]) => {
     setPreparing(files.length);
+    unsaved.setDirty(true);
     for (const file of files) {
       try {
         const blob = await preparePhoto(file);
@@ -96,6 +108,7 @@ export function NewPetPage() {
       return { pet, failed };
     },
     onSuccess: async ({ pet, failed }) => {
+      unsaved.setDirty(false);
       await refresh();
       if (failed > 0) {
         toast.error(`${pet.name} se guardó, pero ${failed === 1 ? "una foto no se pudo subir" : `${failed} fotos no se pudieron subir`}. Vuelve a intentarlo aquí.`);
@@ -126,7 +139,7 @@ export function NewPetPage() {
           />
         </Group>
       </div>
-      <PetForm id="pet-form" serverErrors={fieldErrors(create.error)} onSubmit={create.mutate}>
+      <PetForm id="pet-form" serverErrors={fieldErrors(create.error)} onSubmit={create.mutate} onEdit={() => (unsaved.setDirty(true), setInvalid(0))} onInvalid={setInvalid}>
         <Group title="Publicación">
           <ChoiceGroup
             legend="¿Mostrarla en el catálogo?"
@@ -140,7 +153,8 @@ export function NewPetPage() {
         </Group>
         <FormError error={create.error} />
       </PetForm>
-      <SaveBar>
+      {unsaved.dialog}
+      <SaveBar dirty={false} invalid={invalid}>
         <Button asChild variant="ghost">
           <Link to="/app/organizations/$orgId/pets" params={{ orgId }}>
             Cancelar
@@ -161,9 +175,17 @@ export function EditPetPage() {
 
   if (error) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{errorMessage(error)}</AlertDescription>
-      </Alert>
+      <PageMessage
+        alert
+        heading="h1"
+        title="No pudimos abrir esta mascota"
+        text={errorMessage(error)}
+        action={
+          <Button asChild variant="secondary">
+            <Link to="/app">Ir al inicio</Link>
+          </Button>
+        }
+      />
     );
   }
   if (!pet || !detail) {
@@ -192,8 +214,13 @@ export function EditPetPage() {
 
 function Editor({ orgId, pet, canDelete }: { orgId: string; pet: Pet; canDelete: boolean }) {
   const refresh = useRefreshPets(orgId);
+  const unsaved = useUnsavedChanges();
+  const [invalid, setInvalid] = useState(0);
   const save = useMutation({
     mutationFn: (values: PetFormValues) => api.updatePet(orgId, pet.id, values),
+    // Cleared when sending, so anything typed while saving counts as a new change.
+    onMutate: () => unsaved.setDirty(false),
+    onError: () => unsaved.setDirty(true),
     onSuccess: async () => {
       await refresh();
       toast.success("Cambios guardados");
@@ -207,18 +234,19 @@ function Editor({ orgId, pet, canDelete }: { orgId: string; pet: Pet; canDelete:
       aside={
         <Button asChild variant="ghost" size="sm">
           <Link to="/mascotas/$slug" params={{ slug: pet.slug }} target="_blank">
-            Ver ficha <ExternalLink aria-hidden />
+            Ver ficha <ExternalLink aria-hidden /> <span className="sr-only">(se abre en otra pestaña)</span>
           </Link>
         </Button>
       }
     >
       <Publication orgId={orgId} pet={pet} />
       <Photos orgId={orgId} pet={pet} />
-      <PetForm id="pet-form" pet={pet} serverErrors={fieldErrors(save.error)} onSubmit={save.mutate}>
+      <PetForm id="pet-form" pet={pet} serverErrors={fieldErrors(save.error)} onSubmit={save.mutate} onEdit={() => (unsaved.setDirty(true), setInvalid(0))} onInvalid={setInvalid}>
         <FormError error={save.error} />
       </PetForm>
-      {canDelete && <DeletePet orgId={orgId} pet={pet} />}
-      <SaveBar>
+      {canDelete && <DeletePet orgId={orgId} pet={pet} onDeleted={() => unsaved.setDirty(false)} />}
+      {unsaved.dialog}
+      <SaveBar dirty={unsaved.dirty} invalid={invalid}>
         <Button type="submit" form="pet-form" disabled={save.isPending}>
           {save.isPending ? "Guardando…" : "Guardar cambios"}
         </Button>
@@ -255,23 +283,28 @@ function Publication({ orgId, pet }: { orgId: string; pet: Pet }) {
 function Photos({ orgId, pet }: { orgId: string; pet: Pet }) {
   const refresh = useRefreshPets(orgId);
   const [uploading, setUploading] = useState(0);
+  const [removing, setRemoving] = useState<string | null>(null);
   const change = useMutation({
-    mutationFn: (action: () => Promise<unknown>) => action(),
+    mutationFn: ({ run }: { run: () => Promise<unknown>; done: string }) => run(),
+    onSuccess: (_, { done }) => toast.success(done),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: refresh,
   });
 
   const add = async (files: File[]) => {
     setUploading(files.length);
+    let added = 0;
     for (const file of files) {
       try {
         await api.addPetImage(orgId, pet.id, await preparePhoto(file));
+        added++;
         await refresh();
       } catch (error) {
         toast.error(errorMessage(error));
       }
       setUploading((n) => n - 1);
     }
+    if (added > 0) toast.success(added === 1 ? "Foto añadida" : `${added} fotos añadidas`);
   };
   const ids = pet.images.map((image) => image.id);
 
@@ -279,25 +312,39 @@ function Photos({ orgId, pet }: { orgId: string; pet: Pet }) {
     <div className="mb-12">
       <Group title="Fotos">
         <PhotoManager
-          photos={pet.images}
+          photos={pet.images.map((image) => ({ id: image.id, url: photoUrl(image, 480) }))}
           uploading={uploading}
           busy={change.isPending || uploading > 0}
           onAdd={add}
-          onRemove={(id) => change.mutate(() => api.removePetImage(orgId, pet.id, id))}
-          onMakeCover={(id) => change.mutate(() => api.reorderPetImages(orgId, pet.id, [id, ...ids.filter((other) => other !== id)]))}
+          onRemove={setRemoving}
+          onMakeCover={(id) => change.mutate({ run: () => api.reorderPetImages(orgId, pet.id, [id, ...ids.filter((other) => other !== id)]), done: "Portada actualizada" })}
         />
       </Group>
+      <ConfirmDialog
+        open={removing !== null}
+        title="¿Eliminar esta foto?"
+        description="Se borrará definitivamente. No se puede deshacer."
+        confirmLabel="Eliminar foto"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const id = removing!;
+          setRemoving(null);
+          change.mutate({ run: () => api.removePetImage(orgId, pet.id, id), done: "Foto eliminada" });
+        }}
+      />
     </div>
   );
 }
 
-function DeletePet({ orgId, pet }: { orgId: string; pet: Pet }) {
+function DeletePet({ orgId, pet, onDeleted }: { orgId: string; pet: Pet; onDeleted: () => void }) {
+  const [confirming, setConfirming] = useState(false);
   const navigate = editRoute.useNavigate();
   const queryClient = useQueryClient();
   const refresh = useRefreshPets(orgId);
   const remove = useMutation({
     mutationFn: () => api.deletePet(orgId, pet.id),
     onSuccess: async () => {
+      onDeleted();
       toast.success(`${pet.name} se eliminó`);
       await navigate({ to: "/app/organizations/$orgId/pets", params: { orgId } });
       queryClient.removeQueries({ queryKey: petQuery(orgId, pet.id).queryKey });
@@ -307,27 +354,19 @@ function DeletePet({ orgId, pet }: { orgId: string; pet: Pet }) {
   });
   return (
     <div className="mt-14 border-t pt-8">
-      <Dialog>
-        <DialogTrigger asChild>
-          <Button variant="ghost" className="-ml-5 text-destructive hover:bg-destructive/10 hover:text-destructive">
-            Eliminar mascota
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <div className="grid gap-2">
-            <DialogTitle>¿Eliminar a {pet.name}?</DialogTitle>
-            <DialogDescription>Dejará de verse en el catálogo y en esta lista. Si solo quieres ocultarla un tiempo, puedes reservarla.</DialogDescription>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="secondary">Cancelar</Button>
-            </DialogClose>
-            <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
-              {remove.isPending ? "Eliminando…" : "Eliminar"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Button variant="ghost" className="-ml-5 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirming(true)}>
+        Eliminar mascota
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        title={`¿Eliminar a ${pet.name}?`}
+        description="Dejará de verse en el catálogo y en esta lista. Si solo quieres ocultarla un tiempo, puedes reservarla."
+        confirmLabel="Eliminar"
+        pendingLabel="Eliminando…"
+        pending={remove.isPending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => remove.mutate()}
+      />
     </div>
   );
 }

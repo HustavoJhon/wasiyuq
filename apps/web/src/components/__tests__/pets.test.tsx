@@ -11,6 +11,30 @@ import { SearchField } from "../search-field";
 const image = (n: number): PetImage => ({ id: `00000000-0000-4000-8000-00000000000${n}`, url: `/img/${n}`, contentType: "image/webp", byteSize: 1, width: 800, height: 600 });
 
 describe("PetForm", () => {
+  test("an error disappears when its field is corrected, and the page is told about edits and problems", async () => {
+    const onEdit = mock(() => {});
+    const onInvalid = mock((_: number) => {});
+    const { user } = setup({ onEdit, onInvalid });
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(onInvalid.mock.calls).toEqual([[3]]);
+    expect(onEdit).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Nombre"), "K");
+    expect(screen.getByLabelText("Nombre").getAttribute("aria-invalid")).not.toBe("true");
+    expect(screen.getByRole("group", { name: "Especie" }).getAttribute("aria-describedby")).toBeTruthy();
+    expect(onEdit).toHaveBeenCalled();
+  });
+
+  test("a number the browser cannot read is reported, not dropped", async () => {
+    const { onSubmit, user } = setup();
+    await user.type(screen.getByLabelText("Nombre"), "Kusi");
+    await user.click(screen.getByRole("radio", { name: "Perro" }));
+    await user.click(screen.getByRole("radio", { name: "Mediano" }));
+    Object.defineProperty(screen.getByLabelText("Años"), "validity", { value: { badInput: true } });
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Escribe un número entero")).toBeTruthy();
+  });
+
   const setup = (props: Partial<Parameters<typeof PetForm>[0]> = {}) => {
     const onSubmit = mock((_: PetFormValues) => {});
     render(

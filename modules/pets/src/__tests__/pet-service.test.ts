@@ -20,6 +20,7 @@ import { PET_MAX_IMAGES, type OrganizationPermission } from "@wasiyuq/validation
 import { PetService, type PetInput } from "../application/pet-service";
 import { PetError } from "../domain/errors";
 import { DrizzlePetRepository } from "../infrastructure/drizzle-pet-repository";
+import { BunImageResizer } from "../infrastructure/bun-image-resizer";
 import { LocalImageStorage } from "../infrastructure/local-image-storage";
 import { jpeg, png } from "./fixtures";
 
@@ -66,7 +67,7 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     handle = createDatabase(testDb as DatabaseConfig);
     root = await mkdtemp(join(tmpdir(), "wasiyuq-pets-"));
     repo = new DrizzlePetRepository(handle.db);
-    service = new PetService(repo, new LocalImageStorage(root), {
+    service = new PetService(repo, new LocalImageStorage(root), new BunImageResizer(), {
       async authorize(userId, organizationId, permission) {
         if (!grants.get(`${userId}:${organizationId}`)?.includes(permission)) throw new Denied();
       },
@@ -212,6 +213,31 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect(await files()).toHaveLength(1);
   });
 
+  test("gallery: smaller copies are created once, and removed with the photo", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    const large = await new Bun.Image(jpeg).resize(1000, 700).jpeg().bytes();
+    const photo = await service.addImage(user, org, pet.id, large);
+    const files = () => readdir(join(root, "pets", pet.id));
+
+    const copies = await Promise.all([1, 2, 3, 4].map(() => service.readImage(photo.id, 480)));
+    for (const { contentType, bytes } of copies) {
+      expect(contentType).toBe("image/webp");
+      expect(await new Bun.Image(bytes).metadata()).toMatchObject({ width: 480, height: 336 });
+    }
+    expect((await files()).filter((name) => name.endsWith(".w480.webp"))).toHaveLength(1);
+    expect(await files()).toHaveLength(2);
+
+    // Never enlarged: a 3 px photo is served as it is.
+    const tiny = await service.addImage(user, org, pet.id, png);
+    expect(await service.readImage(tiny.id, 160)).toEqual({ contentType: "image/png", bytes: expect.anything() });
+    expect(await files()).toHaveLength(3);
+
+    await service.removeImage(user, org, pet.id, photo.id);
+    expect(await files()).toHaveLength(1);
+    expect(await failure(service.readImage(photo.id, 480))).toBe("NOT_FOUND");
+  });
+
   test("gallery: invalid files are rejected and concurrent uploads cannot exceed the limit", async () => {
     const { org, user } = await setup();
     const pet = await service.create(user, org, input());
@@ -244,7 +270,10 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
 
     const second = await service.searchCatalog({ search: tag, sort: "recent", page: 2, perPage: 2 });
     expect(second).toMatchObject({ total: 3, pets: [{ id: nina.id }] });
-    expect(second.speciesCounts.cat).toBeGreaterThanOrEqual(1);
+    // Species counters answer "how many would I see if I chose this one?": they follow every other filter.
+    const counts = async (filters: object) => (await service.searchCatalog({ ...page, search: tag, ...filters })).speciesCounts;
+    expect(await counts({ species: "cat" })).toMatchObject({ cat: 1, dog: 2, bird: 0 });
+    expect(await counts({ size: "large", gender: "male" })).toMatchObject({ cat: 0, dog: 1 });
 
     await service.changeStatus(user, org, max.id, "withheld");
     const managed = await service.list(user, org, { ...page, status: "withheld" });

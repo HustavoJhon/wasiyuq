@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { CLIENT_IP_HEADER } from "@wasiyuq/module-identity";
-import { petSlugSchema, publicPetsQuerySchema } from "@wasiyuq/validation";
+import { petImageQuerySchema, petSlugSchema, publicPetsQuerySchema } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "../http/context";
 import { errorResponse, httpError } from "../http/errors";
 import { toPagination, toPublicPet, toPublicPetSummary } from "../http/mappers";
@@ -37,12 +37,14 @@ export function publicPetRoutes(services: Pick<ApiServices, "pets">) {
   });
 
   app.get("/pet-images/:imageId", async (c) => {
-    const { image, bytes } = await services.pets.readImage(uuidParam(c, "imageId"));
-    const etag = `"${image.id}"`;
+    const imageId = uuidParam(c, "imageId");
+    const { w } = parseQuery(c, petImageQuerySchema);
+    const { contentType, bytes } = await services.pets.readImage(imageId, w);
+    const etag = w ? `"${imageId}-${w}"` : `"${imageId}"`;
     // Image bytes never change, but their visibility can (deleted pet, archived organization): revalidate often.
     const headers = { "Cache-Control": "public, max-age=300", ETag: etag };
     if (c.req.header("if-none-match") === etag) return c.body(null, 304, headers);
-    return c.body(Uint8Array.from(bytes).buffer, 200, { ...headers, "Content-Type": image.contentType });
+    return c.body(Uint8Array.from(bytes).buffer, 200, { ...headers, "Content-Type": contentType });
   });
 
   app.all("*", (c) => errorResponse(c, httpError.notFound()));

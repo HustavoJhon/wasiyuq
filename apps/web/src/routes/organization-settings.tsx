@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { organizationRoleLabels, type Member, type OrganizationPermission, type OrganizationRole } from "@wasiyuq/validation";
 import { useState, type FormEvent } from "react";
+import { ConfirmDialog } from "../components/confirm-dialog";
 import { FormField } from "../components/form-field";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
@@ -96,8 +97,9 @@ function MembersSection({ orgId, myRole, can }: { orgId: string; myRole: Organiz
   const { levels, assignable } = useRoleLevels();
   const { data, error } = useQuery({ queryKey: queryKeys.members(orgId), queryFn: () => api.members(orgId) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.members(orgId) });
+  const [removing, setRemoving] = useState<Member | null>(null);
   const changeRole = useMutation({ mutationFn: (v: { userId: string; role: OrganizationRole }) => api.changeMemberRole(orgId, v.userId, v.role), onSettled: refresh });
-  const remove = useMutation({ mutationFn: (userId: string) => api.removeMember(orgId, userId), onSettled: refresh });
+  const remove = useMutation({ mutationFn: (userId: string) => api.removeMember(orgId, userId), onSettled: () => (setRemoving(null), refresh()) });
 
   // Mirrors the server policy for display only; the API re-checks every change.
   const manageable = (member: Member) =>
@@ -159,7 +161,7 @@ function MembersSection({ orgId, myRole, can }: { orgId: string; myRole: Organiz
                         variant="ghost"
                         size="sm"
                         disabled={remove.isPending}
-                        onClick={() => window.confirm(`¿Quitar a ${member.name} de la organización?`) && remove.mutate(member.userId)}
+                        onClick={() => setRemoving(member)}
                       >
                         Quitar
                       </Button>
@@ -170,6 +172,16 @@ function MembersSection({ orgId, myRole, can }: { orgId: string; myRole: Organiz
             </tbody>
           </table>
         </div>
+        <ConfirmDialog
+          open={removing !== null}
+          title={`¿Quitar a ${removing?.name ?? ""}?`}
+          description="Perderá el acceso a esta organización de inmediato. Podrás volver a invitarle."
+          confirmLabel="Quitar"
+          pendingLabel="Quitando…"
+          pending={remove.isPending}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => remove.mutate(removing!.userId)}
+        />
       </CardContent>
     </Card>
   );
@@ -318,6 +330,7 @@ export function OrganizationSettingsPage() {
   return (
     <div className="grid gap-12">
       <div className="flex flex-wrap items-center gap-2">
+        <title>{`${data.organization.name} · WASIYUQ`}</title>
         <h1 className="text-title">{data.organization.name}</h1>
         <Badge variant="secondary">{organizationRoleLabels[data.role].label}</Badge>
       </div>

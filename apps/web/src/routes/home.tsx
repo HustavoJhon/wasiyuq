@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { organizationRoleLabels } from "@wasiyuq/validation";
+import { organizationRoleLabels, petStatuses, petStatusLabels } from "@wasiyuq/validation";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { api, meQuery, queryKeys } from "../lib/api";
 import { visibleModules } from "../lib/navigation";
+import { organizationPetsQuery } from "../lib/pets";
 
 export function HomePage() {
   const search = useSearch({ strict: false }) as { verified?: string };
@@ -25,6 +26,7 @@ export function HomePage() {
   return (
     <div className="grid max-w-3xl gap-8">
       <div>
+        <title>Inicio · WASIYUQ</title>
         <h1 className="text-title">Hola, {me.user.name}</h1>
         <p className="mt-1 text-muted-foreground">Este es tu panel de WASIYUQ.</p>
       </div>
@@ -46,7 +48,8 @@ export function HomePage() {
                 : "Organización activa."}
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
+          <CardContent className="grid gap-6">
+            {detail?.permissions.includes("pets:view") && <PetFigures orgId={active.organizationId} />}
             <div className="flex flex-wrap gap-2">
               {active.kind === "organization" ? (
                 <>
@@ -79,5 +82,28 @@ export function HomePage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** How the pets of the active space are doing, each figure leading to its list. */
+function PetFigures({ orgId }: { orgId: string }) {
+  const { data } = useQuery(organizationPetsQuery(orgId, {}));
+  if (!data || Object.values(data.statusCounts).every((amount) => amount === 0)) return null;
+  return (
+    <ul aria-label="Mascotas por estado" className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+      {petStatuses.map((status) => (
+        <li key={status}>
+          <Link
+            to="/app/organizations/$orgId/pets"
+            params={{ orgId }}
+            search={{ status }}
+            className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4"
+          >
+            <span className="block text-3xl font-semibold tabular-nums tracking-tight">{data.statusCounts[status]}</span>
+            <span className="text-sm text-muted-foreground group-hover:text-foreground">{petStatusLabels[status]}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

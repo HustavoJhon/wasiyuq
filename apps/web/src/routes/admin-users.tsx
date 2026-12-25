@@ -16,6 +16,7 @@ export function AdminUsersPage() {
 
   return (
     <div className="grid gap-10">
+      <title>Administración · WASIYUQ</title>
       <h1 className="text-title">Administración de la plataforma</h1>
       <Card>
         <CardHeader>

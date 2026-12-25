@@ -112,6 +112,8 @@ La publicación no es un dato aparte: una mascota se lista en el catálogo si es
 
 ### Decisiones pendientes de negocio
 
+Alternativas y recomendaciones de los puntos 1 a 4: [`PET_POLICY_DECISIONS.md`](../business/PET_POLICY_DECISIONS.md).
+
 1. ¿Debe seguir abierta por enlace la ficha de una mascota `withheld` («Reservado»)? Hoy sí, como en el sistema anterior.
 2. ¿`medical_notes` debe ser pública? Hoy sí, como en el sistema anterior; el formulario lo advierte.
 3. ¿Se puede eliminar una mascota `in_process` o `adopted`? Hoy sí; convendrá restringirlo al implementar Adopciones.

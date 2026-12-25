@@ -66,7 +66,8 @@ export interface PetRepository {
 
   /** Public reads: only pets of non-archived organizations. */
   searchCatalog(filters: CatalogFilters): Promise<{ pets: PublishedPet[]; total: number }>;
-  countCatalogBySpecies(): Promise<Record<PetSpecies, number>>;
+  /** Listed pets of each species that match every other filter. */
+  countCatalogBySpecies(filters: Omit<CatalogFilters, "species">): Promise<Record<PetSpecies, number>>;
   findPublished(slug: string): Promise<PublishedPet | null>;
   findPublishedImage(imageId: string): Promise<PetImage | null>;
 }
@@ -76,6 +77,11 @@ export interface PetImageStorage {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<Uint8Array | null>;
   delete(key: string): Promise<void>;
+}
+
+/** Produces a smaller copy of a stored photo, with its orientation applied. Throws when the image cannot be decoded. */
+export interface PetImageResizer {
+  toWebp(bytes: Uint8Array, width: number): Promise<Uint8Array>;
 }
 
 /** Authorization port, implemented by the organizations module. Throws when the user lacks the permission. */

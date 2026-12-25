@@ -67,6 +67,9 @@ const matches = (search: string | undefined): SQL | undefined => {
   const pattern = `%${escapeLike(search)}%`;
   return or(ilike(pets.name, pattern), ilike(pets.breed, pattern));
 };
+/** Catalog filters except species, which the species counters leave open. */
+const listed = ({ size, gender, search }: Pick<CatalogFilters, "size" | "gender" | "search">) =>
+  and(published, eq(pets.status, LISTED_STATUS), size && eq(pets.size, size), gender && eq(pets.gender, gender), matches(search));
 const newestFirst = (sort: "recent" | "oldest") => (sort === "oldest" ? [asc(pets.createdAt), asc(pets.id)] : [desc(pets.createdAt), desc(pets.id)]);
 const offsetOf = ({ page, perPage }: Page) => (page - 1) * perPage;
 
@@ -197,14 +200,7 @@ export class DrizzlePetRepository implements PetRepository {
   }
 
   async searchCatalog(filters: CatalogFilters) {
-    const where = and(
-      published,
-      eq(pets.status, LISTED_STATUS),
-      filters.species && eq(pets.species, filters.species),
-      filters.size && eq(pets.size, filters.size),
-      filters.gender && eq(pets.gender, filters.gender),
-      matches(filters.search),
-    );
+    const where = and(listed(filters), filters.species && eq(pets.species, filters.species));
     const [rows, [totals]] = await Promise.all([
       this.db
         .select({ pet: pets, publisher: publisherColumns })
@@ -220,12 +216,12 @@ export class DrizzlePetRepository implements PetRepository {
     return { pets: rows.map((row) => toPublished(row, images.get(row.pet.id)!)), total: totals!.total };
   }
 
-  async countCatalogBySpecies() {
+  async countCatalogBySpecies(filters: Omit<CatalogFilters, "species">) {
     const rows = await this.db
       .select({ species: pets.species, total: count() })
       .from(pets)
       .innerJoin(organizations, eq(organizations.id, pets.organizationId))
-      .where(and(published, eq(pets.status, LISTED_STATUS)))
+      .where(listed(filters))
       .groupBy(pets.species);
     const counts = Object.fromEntries(petSpecies.map((species) => [species, 0])) as Record<PetSpecies, number>;
     for (const row of rows) counts[row.species as PetSpecies] = row.total;

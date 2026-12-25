@@ -172,3 +172,20 @@ Detalle: `docs/modernization/TARGET_STACK.md`, `docs/modernization/TARGET_ARCHIT
 - **Datos de demostración:** 21 mascotas, 5 cuentas y 2 organizaciones ficticias, solo en `wasiyuq_dev`; fotos CC0 o de dominio público.
 - **Limitaciones:** fotos en disco local y sin miniaturas de servidor; sin SSR para buscadores; CRUD global de administración sin implementar.
 - **Sin cambios en:** bases de datos originales, volúmenes y respaldos legacy. No se implementaron adopciones, seguimientos, DNI ni móvil. Sin despliegue.
+
+## 19. Resultado Fase 4.1 (refinamiento de la experiencia, 2026-12-25)
+- **Auditoría** con Playwright y axe de 14 pantallas en escritorio, tableta y teléfono. Peso de las fotos en la primera vista, medido en local a 1440 px:
+
+  | Pantalla | Antes | Después |
+  |---|---|---|
+  | Catálogo | 1986 KB | 702 KB |
+  | Lista de gestión | 2230 KB | 60 KB |
+  | Ficha (3 fotos) | 752 KB | 347 KB |
+
+- **Catálogo y ficha:** filtros en una hoja en el teléfono, contadores de especie coherentes con los demás filtros, regreso a los mismos resultados y posición, ficha inmediata con los datos del catálogo, galería deslizable y aviso cuando la mascota no está disponible.
+- **Gestión:** aviso de cambios sin guardar, errores que desaparecen al corregirse, confirmación al borrar fotos y quitar miembros, «Deshacer» al publicar o reservar, y cambio de organización sin perder la sección. El panel muestra las mascotas por estado.
+- **Accesibilidad:** contraste, títulos de página, foco al navegar y nombres de botones corregidos. Los E2E comprueban WCAG 2.1 A/AA (axe) en 9 pantallas, el editor y la hoja de filtros; no sustituye a una prueba con lectores de pantalla.
+- **Rendimiento:** copias de fotos en el servidor (ADR-017) y páginas privadas bajo demanda. El código inicial solo baja de 210 a 200 KB comprimidos: casi todo es React, el enrutador y Zod.
+- **Pruebas:** 236 automatizadas (validation 12, api-client 4, db 31, web 24, organizations 36, identity 59, pets 24, api 46) y 14 E2E. `lint` sigue siendo un marcador. La prueba de tiempos de registro de `identity` puede fallar si la máquina está saturada.
+- **Decisiones de negocio:** cuatro propuestas sin aplicar en [`PET_POLICY_DECISIONS.md`](business/PET_POLICY_DECISIONS.md).
+- **Sin cambios en:** esquema de base de datos, permisos ni datos de demostración. Sin despliegue.

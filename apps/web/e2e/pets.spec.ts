@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { newClient, verifiedUser } from "./support";
+import { expectAccessible, newClient, verifiedUser } from "./support";
 
 const photo = (name: string) => ({
   name: `${name}.webp`,
@@ -57,7 +57,7 @@ test("a shelter publishes a pet with photos, edits it, pauses it and deletes it"
   await visitor.page.goto("/");
   await expect(visitor.page).toHaveURL(/\/mascotas$/);
   await visitor.page.getByLabel("Buscar por nombre o raza").fill(pet);
-  await expect(visitor.page.getByRole("status").first()).toHaveText("1 resultado");
+  await expect(visitor.page.getByRole("status").first()).toHaveText("1 mascota");
   await visitor.page.getByRole("link", { name: pet }).click();
   await expect(visitor.page.getByRole("heading", { name: pet })).toBeVisible();
   await expect(visitor.page.getByText("Disponible")).toBeVisible();
@@ -75,12 +75,16 @@ test("a shelter publishes a pet with photos, edits it, pauses it and deletes it"
   await expect(page.getByText("Cambios guardados")).toBeVisible();
   const cover = page.getByRole("img", { name: "Foto de portada" });
   const before = await cover.getAttribute("src");
+  await expectAccessible(page, "pet editor");
   await page.getByRole("button", { name: "Usar la foto 2 como portada" }).click();
   await expect(cover).not.toHaveAttribute("src", before!);
   await visitor.page.reload();
   await expect(visitor.page.getByText("Le encanta la nieve.")).toBeVisible();
 
   // Pause: out of the catalog, still open by link.
+  await page.getByRole("button", { name: "Reservar" }).click();
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(page.getByRole("button", { name: "Reservar" })).toBeVisible();
   await page.getByRole("button", { name: "Reservar" }).click();
   await expect(page.getByRole("button", { name: "Publicar" })).toBeVisible();
   await visitor.page.goto(`/mascotas?search=${encodeURIComponent(pet)}`);
@@ -90,7 +94,7 @@ test("a shelter publishes a pet with photos, edits it, pauses it and deletes it"
 
   // Delete, with confirmation.
   await page.getByRole("button", { name: "Eliminar mascota" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
   await expect(page.getByText("Aún no hay mascotas")).toBeVisible();
   await visitor.page.reload();
   await expect(visitor.page.getByRole("heading", { name: "Esta mascota ya no está publicada" })).toBeVisible();
@@ -154,11 +158,24 @@ test("on a phone everything fits, and controls are comfortable to touch", async 
     await expect(page.locator("h1")).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(await overflows(page), `horizontal overflow in ${url}`).toBe(false);
+    await expectAccessible(page, url);
   }
   await page.goto("/mascotas");
-  for (const control of [page.getByRole("button", { name: /^Perros/ }), page.getByLabel("Tamaño"), page.getByLabel("Buscar por nombre o raza"), page.getByRole("link", { name: "Mi panel" })]) {
+  for (const control of [page.getByRole("button", { name: /^Perros/ }), page.getByRole("button", { name: "Filtros" }), page.getByLabel("Buscar por nombre o raza"), page.getByRole("link", { name: "Mi panel" })]) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(40);
   }
+
+  // On phones the secondary filters live in a sheet.
+  await page.getByRole("button", { name: "Filtros" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filtros" });
+  await expectAccessible(page, "filter sheet");
+  await sheet.getByText("Mediano", { exact: true }).click();
+  await expect(page).toHaveURL(/size=medium/);
+  await sheet.getByRole("button", { name: /^Ver / }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await expect(page).toHaveURL(/\/mascotas$/);
   await context.close();
 });
 
@@ -173,5 +190,83 @@ test("filters live in the URL: they can be shared, and invalid ones are ignored"
   await page.reload();
   await expect(page.getByRole("button", { name: /^Perros/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Tamaño")).toHaveValue("medium");
+  await context.close();
+});
+
+test("going back from a pet returns to the same results and position", async ({ browser }) => {
+  const shelter = await verifiedUser(browser, "Paola");
+  const tag = unique("Lote").replace(" ", "");
+  const orgId = await createOrganization(shelter.page, unique("Refugio Lote"));
+  const created = await shelter.page.evaluate(
+    async ([org, name]) =>
+      Promise.all(
+        Array.from({ length: 9 }, (_, i) =>
+          fetch(`/api/v1/organizations/${org}/pets`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name: `${name} ${i}`, species: "cat", size: "small" }),
+          }).then((r) => r.status),
+        ),
+      ),
+    [orgId, tag] as const,
+  );
+  expect(created).toEqual(Array(9).fill(201));
+  await shelter.context.close();
+
+  const { page, context } = await newClient(browser);
+  await page.goto(`/mascotas?species=cat&search=${tag}`);
+  await expect(page.getByRole("status").first()).toHaveText("9 mascotas");
+  const last = page.getByRole("link", { name: tag }).last();
+  await last.scrollIntoViewIfNeeded();
+  const position = await page.evaluate(() => window.scrollY);
+  expect(position).toBeGreaterThan(100);
+  await last.click();
+  await expect(page.getByRole("heading", { level: 1, name: tag })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page).toHaveTitle(new RegExp(tag));
+
+  await page.getByRole("link", { name: "Volver a los resultados" }).click();
+  await expect(page).toHaveURL(new RegExp(`species=cat.*search=${tag}`));
+  await expect(page.getByRole("button", { name: /^Gatos/ })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(position - 50);
+  await context.close();
+});
+
+test("unsaved changes, photo deletion and switching organization are safe", async ({ browser }) => {
+  const { page, context } = await verifiedUser(browser, "Irma");
+  const first = unique("Refugio Uno");
+  await createOrganization(page, first);
+  const pet = unique("Bruno");
+  await createPet(page, pet, ["dog-black-tan", "golden"]);
+  await page.getByRole("link", { name: pet }).click();
+
+  // Leaving with changes asks first; staying keeps what was typed.
+  await page.getByLabel("Raza").fill("Mestizo");
+  await expect(page.getByText("Cambios sin guardar")).toBeVisible();
+  await page.getByRole("link", { name: "Inicio" }).click();
+  const leave = page.getByRole("alertdialog", { name: "¿Salir sin guardar?" });
+  await leave.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(page.getByLabel("Raza")).toHaveValue("Mestizo");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+  await expect(page.getByText("Cambios sin guardar")).toBeHidden();
+
+  // Deleting a published photo is confirmed.
+  await page.getByRole("button", { name: "Eliminar foto 2" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByRole("button", { name: /^Eliminar foto/ })).toHaveCount(2);
+  await page.getByRole("button", { name: "Eliminar foto 2" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar foto" }).click();
+  await expect(page.getByRole("button", { name: /^Eliminar foto/ })).toHaveCount(1);
+
+  // Saved: leaving no longer asks. Switching organization opens the same section of the other one.
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await expect(page.getByRole("link", { name: "1 Disponible" })).toBeVisible();
+  const second = unique("Refugio Dos");
+  const secondId = await createOrganization(page, second);
+  await expect(page.getByText("Aún no hay mascotas")).toBeVisible();
+  await page.getByLabel("Organización activa").selectOption({ label: first });
+  await expect(page.getByRole("link", { name: pet })).toBeVisible();
+  expect(page.url()).not.toContain(secondId);
   await context.close();
 });

@@ -9,9 +9,13 @@
 |---|---|---|
 | `GET /api/v1/public/pets` | Catálogo: solo mascotas `available` de organizaciones no archivadas | `{ pets, pagination, speciesCounts }` |
 | `GET /api/v1/public/pets/:slug` | Ficha de cualquier mascota no eliminada, en cualquier estado | `{ pet }` |
-| `GET /api/v1/public/pet-images/:imageId` | Bytes de una foto. `ETag`, `Cache-Control: public, max-age=300`, `nosniff` | binario |
+| `GET /api/v1/public/pet-images/:imageId` | Bytes de una foto. Con `?w=160`, `480` o `960`, una copia WebP de ese ancho (otro valor: 400). `ETag`, `Cache-Control: public, max-age=300`, `nosniff` | binario |
 
 Filtros del catálogo: `species` (`dog\|cat\|rabbit\|bird\|other`), `size` (`small\|medium\|large`), `gender` (`male\|female`), `search` (nombre o raza), `sort` (`recent\|oldest`), `page`, `perPage` (12 por defecto, máximo 48). Un valor inválido devuelve 400.
+
+`speciesCounts` cuenta las mascotas de cada especie que cumplen **los demás** filtros: responde a «¿cuántas vería si eligiera esta?».
+
+Las copias pequeñas se generan la primera vez que se piden, se guardan junto a la original (`….w480.webp`) y se borran con ella. Nunca se amplía: si la foto ya es más estrecha, o no se puede decodificar, se sirve la original.
 
 `publisher` solo contiene nombre, ciudad y región en el listado; la ficha añade descripción, web y teléfono de la organización. Un espacio personal aparece como «Particular», sin esos datos.
 
