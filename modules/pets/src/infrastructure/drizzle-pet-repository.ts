@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
-import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { organizations, petImages, pets, petSlugs, type Database } from "@wasiyuq/db";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import { organizations, petEvents, petImages, pets, petSlugs, users, type Database } from "@wasiyuq/db";
 import { isUuid, petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
 import {
   SlugTakenError,
@@ -28,7 +28,7 @@ const toImage = (row: ImageRow): PetImage => ({
   height: row.height,
 });
 
-const toPet = (row: PetRow, images: PetImage[]): Pet => ({
+const toPet = (row: PetRow, images: PetImage[], archivedBy: string | null = null): Pet => ({
   id: row.id,
   organizationId: row.organizationId,
   name: row.name,
@@ -44,6 +44,7 @@ const toPet = (row: PetRow, images: PetImage[]): Pet => ({
   healthSummary: row.healthSummary,
   status: row.status as PetStatus,
   images,
+  archive: row.archivedAt && { at: row.archivedAt, by: archivedBy },
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
@@ -59,9 +60,13 @@ const publisherColumns = {
 };
 
 const notDeleted = isNull(pets.deletedAt);
-/** Visible to the public: not deleted, and its organization is not archived. */
-const published = and(notDeleted, isNull(organizations.archivedAt));
+const notArchived = isNull(pets.archivedAt);
+/** Visible to the public: neither the pet nor its organization is archived, and the pet is not deleted. */
+const published = and(notDeleted, notArchived, isNull(organizations.archivedAt));
 const ownPet = (organizationId: string, petId: string) => and(eq(pets.id, petId), eq(pets.organizationId, organizationId), notDeleted);
+
+/** The only ones that accept changes. */
+const activePet = (organizationId: string, petId: string) => and(ownPet(organizationId, petId), notArchived);
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 /** Name or breed contains the text (legacy search). */
@@ -135,41 +140,52 @@ export class DrizzlePetRepository implements PetRepository {
   }
 
   async find(organizationId: string, petId: string) {
-    const [row] = await this.db.select(petColumns).from(pets).where(ownPet(organizationId, petId)).limit(1);
-    return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
+    const [row] = await this.db
+      .select({ pet: petColumns, archivedBy: users.name })
+      .from(pets)
+      .leftJoin(users, eq(users.id, pets.archivedBy))
+      .where(ownPet(organizationId, petId))
+      .limit(1);
+    return row ? toPet(row.pet, (await this.imagesOf([row.pet.id])).get(row.pet.id)!, row.archivedBy) : null;
   }
 
   async list(organizationId: string, filters: OrganizationPetFilters) {
     const where = and(
       eq(pets.organizationId, organizationId),
       notDeleted,
+      filters.archived ? isNotNull(pets.archivedAt) : notArchived,
       filters.species && eq(pets.species, filters.species),
       filters.status && eq(pets.status, filters.status),
       matches(filters.search),
     );
     const [rows, [totals]] = await Promise.all([
-      this.db.select(petColumns).from(pets).where(where).orderBy(...newestFirst(filters.sort)).limit(filters.perPage).offset(offsetOf(filters)),
+      this.db.select({ pet: petColumns, archivedBy: users.name }).from(pets).leftJoin(users, eq(users.id, pets.archivedBy)).where(where).orderBy(...newestFirst(filters.sort)).limit(filters.perPage).offset(offsetOf(filters)),
       this.db.select({ total: count() }).from(pets).where(where),
     ]);
-    const images = await this.imagesOf(rows.map((row) => row.id));
-    return { pets: rows.map((row) => toPet(row, images.get(row.id)!)), total: totals.total };
+    const images = await this.imagesOf(rows.map((row) => row.pet.id));
+    return { pets: rows.map((row) => toPet(row.pet, images.get(row.pet.id)!, row.archivedBy)), total: totals.total };
   }
 
   async countByStatus(organizationId: string) {
     const rows = await this.db
       .select({ status: pets.status, total: count() })
       .from(pets)
-      .where(and(eq(pets.organizationId, organizationId), notDeleted))
+      .where(and(eq(pets.organizationId, organizationId), notDeleted, notArchived))
       .groupBy(pets.status);
     const counts = Object.fromEntries(petStatuses.map((status) => [status, 0])) as Record<PetStatus, number>;
     for (const row of rows) counts[row.status as PetStatus] = row.total;
     return counts;
   }
 
+  async countArchived(organizationId: string) {
+    const [row] = await this.db.select({ total: count() }).from(pets).where(and(eq(pets.organizationId, organizationId), notDeleted, isNotNull(pets.archivedAt)));
+    return row.total;
+  }
+
   async update(organizationId: string, petId: string, changes: PetChanges) {
     const row = await translateSlugClash(
       this.db.transaction(async (tx) => {
-        const [updated] = await tx.update(pets).set(changes).where(ownPet(organizationId, petId)).returning(petColumns);
+        const [updated] = await tx.update(pets).set(changes).where(activePet(organizationId, petId)).returning(petColumns);
         if (updated && changes.slug !== undefined) await claimSlug(tx, changes.slug, petId);
         return updated;
       }),
@@ -183,7 +199,7 @@ export class DrizzlePetRepository implements PetRepository {
   }
 
   async updateHealthNotes(organizationId: string, petId: string, notes: string | null) {
-    const rows = await this.db.update(pets).set({ medicalNotes: notes }).where(ownPet(organizationId, petId)).returning({ id: pets.id });
+    const rows = await this.db.update(pets).set({ medicalNotes: notes }).where(activePet(organizationId, petId)).returning({ id: pets.id });
     return rows.length > 0;
   }
 
@@ -191,19 +207,37 @@ export class DrizzlePetRepository implements PetRepository {
     const rows = await this.db
       .update(pets)
       .set({ status: to })
-      .where(and(ownPet(organizationId, petId), eq(pets.status, from)))
+      .where(and(activePet(organizationId, petId), eq(pets.status, from)))
       .returning({ id: pets.id });
     return rows.length > 0;
   }
 
-  async softDelete(organizationId: string, petId: string) {
-    const rows = await this.db.update(pets).set({ deletedAt: new Date() }).where(ownPet(organizationId, petId)).returning({ id: pets.id });
-    return rows.length > 0;
+  /** Apply the change only if the pet still matches, and leave a record of who made it. */
+  private async withEvent(action: "archived" | "restored" | "deleted", petId: string, actorId: string, set: PgUpdateSetSource<typeof pets>, where: SQL | undefined) {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.update(pets).set(set).where(where).returning({ id: pets.id });
+      if (rows.length === 0) return false;
+      await tx.insert(petEvents).values({ petId, action, actorId });
+      return true;
+    });
+  }
+
+  async archive(organizationId: string, petId: string, actorId: string, from: PetStatus, to: PetStatus) {
+    const change = { archivedAt: new Date(), archivedBy: actorId, status: to };
+    return this.withEvent("archived", petId, actorId, change, and(activePet(organizationId, petId), eq(pets.status, from)));
+  }
+
+  async restore(organizationId: string, petId: string, actorId: string) {
+    return this.withEvent("restored", petId, actorId, { archivedAt: null, archivedBy: null }, and(ownPet(organizationId, petId), isNotNull(pets.archivedAt)));
+  }
+
+  async softDelete(organizationId: string, petId: string, actorId: string, from: PetStatus) {
+    return this.withEvent("deleted", petId, actorId, { deletedAt: new Date() }, and(ownPet(organizationId, petId), eq(pets.status, from)));
   }
 
   async addImage(organizationId: string, petId: string, image: Omit<PetImage, "id">, guard: (imageCount: number) => void) {
     return this.db.transaction(async (tx) => {
-      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(activePet(organizationId, petId)).for("update");
       if (!pet) return null;
       const [current] = await tx
         .select({ total: count(), last: sql<number>`coalesce(max(${petImages.position}), -1)`.mapWith(Number) })
@@ -217,7 +251,7 @@ export class DrizzlePetRepository implements PetRepository {
 
   async removeImage(organizationId: string, petId: string, imageId: string) {
     return this.db.transaction(async (tx) => {
-      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(activePet(organizationId, petId)).for("update");
       if (!pet) return null;
       const [row] = await tx
         .delete(petImages)
@@ -229,7 +263,7 @@ export class DrizzlePetRepository implements PetRepository {
 
   async reorderImages(organizationId: string, petId: string, imageIds: string[], guard: (current: string[]) => void) {
     return this.db.transaction(async (tx) => {
-      const [pet] = await tx.select({ id: pets.id }).from(pets).where(ownPet(organizationId, petId)).for("update");
+      const [pet] = await tx.select({ id: pets.id }).from(pets).where(activePet(organizationId, petId)).for("update");
       if (!pet) return false;
       const rows = await tx.select({ id: petImages.id }).from(petImages).where(eq(petImages.petId, petId));
       guard(rows.map((row) => row.id));

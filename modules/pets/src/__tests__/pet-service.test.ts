@@ -1,5 +1,5 @@
 /** Use cases against PostgreSQL (isolated test database) with real files in a temporary folder. */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import {
   createDatabase,
   loadDatabaseConfig,
   organizations,
+  petEvents,
   pets,
   runMigrations,
   users,
@@ -18,7 +19,9 @@ import {
 } from "@wasiyuq/db";
 import { PET_MAX_IMAGES, type OrganizationPermission } from "@wasiyuq/validation";
 import { PetService, type PetInput } from "../application/pet-service";
+import { adoptionsUnavailable } from "../application/ports";
 import { PetError } from "../domain/errors";
+import type { AdoptionActivity } from "../domain/status";
 import { DrizzlePetRepository } from "../infrastructure/drizzle-pet-repository";
 import { BunImageResizer } from "../infrastructure/bun-image-resizer";
 import { LocalImageStorage } from "../infrastructure/local-image-storage";
@@ -59,9 +62,11 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
   let root: string;
   let service: PetService;
   let repo: DrizzlePetRepository;
+  /** What the adoptions module would answer. */
+  let activity: AdoptionActivity = "none";
   /** `user:organization` → permissions. The real policy is tested in modules/organizations and apps/api. */
   const grants = new Map<string, OrganizationPermission[]>();
-  const all: OrganizationPermission[] = ["pets:view", "pets:create", "pets:update", "pets:delete"];
+  const all: OrganizationPermission[] = ["pets:view", "pets:create", "pets:update", "pets:delete", "pets:view-health-notes", "pets:update-health-notes"];
 
   beforeAll(async () => {
     handle = createDatabase(testDb as DatabaseConfig);
@@ -71,8 +76,9 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
       async authorize(userId, organizationId, permission) {
         if (!grants.get(`${userId}:${organizationId}`)?.includes(permission)) throw new Denied();
       },
-    });
+    }, { activityOf: () => Promise.resolve(activity) });
   });
+  afterEach(() => void (activity = "none"));
   afterAll(async () => {
     await handle?.close();
     if (root) await rm(root, { recursive: true, force: true });
@@ -82,14 +88,14 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     const [row] = await handle.db.insert(organizations).values({ name: "Refugio", slug: `pets-${run}-${++seq}`, ...values }).returning();
     return row.id;
   };
-  const member = (organizationId: string, permissions = all) => {
-    const userId = crypto.randomUUID();
+  const member = async (organizationId: string, permissions = all) => {
+    const [{ id: userId }] = await handle.db.insert(users).values({ name: "Persona", email: `pets-${run}-${++seq}@example.test` }).returning({ id: users.id });
     grants.set(`${userId}:${organizationId}`, permissions);
     return userId;
   };
   const setup = async () => {
     const org = await newOrg();
-    return { org, user: member(org) };
+    return { org, user: await member(org) };
   };
   const input = (values: Partial<PetInput> = {}) => ({ name: `Luna ${run} ${++seq}`, species: "dog", size: "medium", status: "available", ...values }) as const;
 
@@ -135,6 +141,121 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect((await service.update(b.user, b.org, second.id, { slug: `propio-${run}` })).slug).toBe(`propio-${run}`);
     expect(await failure(service.create(a.user, a.org, input({ slug: `propio-${run}` })))).toBe("CONFLICT:slug_taken");
     expect((await service.create(a.user, a.org, input({ name: "🐾" }))).slug).toStartWith("mascota");
+  });
+
+  /** Take a pet to a status that only the adoption workflow reaches. */
+  const force = (id: string, status: "in_process" | "adopted") => handle.db.update(pets).set({ status }).where(eq(pets.id, id));
+  const eventsOf = async (id: string) =>
+    (await handle.db.select().from(petEvents).where(eq(petEvents.petId, id)).orderBy(petEvents.createdAt)).map((event) => [event.action, event.actorId]);
+
+  test("deleting needs proof that no adoption depends on the pet", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    const refused = async () => failure(service.remove(user, org, pet.id));
+    // The real wiring until the adoptions module exists.
+    activity = await adoptionsUnavailable.activityOf(pet.id);
+    expect(await refused()).toBe("CONFLICT:delete_unverified");
+    activity = "active";
+    expect(await refused()).toBe("CONFLICT:delete_active_adoption");
+    activity = "none";
+    await force(pet.id, "in_process");
+    expect(await refused()).toBe("CONFLICT:delete_active_adoption");
+    await force(pet.id, "adopted");
+    expect(await refused()).toBe("CONFLICT:delete_adopted");
+    expect(await repo.softDelete(org, pet.id, user, "available")).toBe(false);
+    expect(await eventsOf(pet.id)).toEqual([]);
+    expect((await service.get(user, org, pet.id)).status).toBe("adopted");
+  });
+
+  test("an adoption that starts while a pet is being deleted or archived wins", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    const racing = new PetService(repo, new LocalImageStorage(root), new BunImageResizer(), { authorize: () => Promise.resolve() }, {
+      activityOf: async () => {
+        await force(pet.id, "in_process");
+        return "none";
+      },
+    });
+    expect(await failure(racing.remove(user, org, pet.id))).toBe("CONFLICT:status_changed");
+    await handle.db.update(pets).set({ status: "available" }).where(eq(pets.id, pet.id));
+    expect(await failure(racing.archive(user, org, pet.id))).toBe("CONFLICT:status_changed");
+    expect(await service.get(user, org, pet.id)).toMatchObject({ status: "in_process", archive: null });
+  });
+
+  test("archiving hides and freezes a pet without losing anything; restoring never republishes it", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input({ healthSummary: "Vacunas al día" }));
+    const image = await service.addImage(user, org, pet.id, jpeg);
+    const other = await service.addImage(user, org, pet.id, jpeg);
+    await service.updateHealthNotes(user, org, pet.id, "Interno");
+    activity = "unknown"; // Archiving loses nothing, so it does not need the adoptions module.
+    const archived = await service.archive(user, org, pet.id);
+    expect(archived).toMatchObject({ status: "withheld", archive: { by: "Persona", at: expect.any(Date) } });
+    expect(await service.archive(user, org, pet.id)).toEqual(archived);
+
+    for (const reference of [pet.slug, pet.id]) expect(await failure(service.getPublished(reference))).toBe("NOT_FOUND");
+    for (const { id } of [image, other]) expect(await failure(service.getPublishedImage(id))).toBe("NOT_FOUND");
+    expect((await service.searchCatalog({ ...page, search: pet.name })).total).toBe(0);
+    const listing = await service.list(user, org, page);
+    expect([listing.total, listing.statusCounts.withheld, listing.archivedCount]).toEqual([0, 0, 1]);
+    expect((await service.list(user, org, { ...page, archived: true })).pets).toEqual([archived]);
+    expect(await service.getHealthNotes(user, org, pet.id)).toBe("Interno");
+    expect((await service.getImage(user, org, pet.id, other.id)).id).toBe(other.id);
+
+    const changes = [
+      service.update(user, org, pet.id, { color: "Negro" }),
+      service.changeStatus(user, org, pet.id, "available"),
+      service.updateHealthNotes(user, org, pet.id, "x"),
+      service.addImage(user, org, pet.id, jpeg),
+      service.removeImage(user, org, pet.id, image.id),
+      service.reorderImages(user, org, pet.id, [other.id, image.id]),
+    ];
+    expect(await Promise.all(changes.map(failure))).toEqual(Array(6).fill("CONFLICT:archived"));
+    // The database itself refuses an archived pet that is available.
+    expect(await handle.db.update(pets).set({ status: "available" }).where(eq(pets.id, pet.id)).then(() => "ok", () => "refused")).toBe("refused");
+    // Its address stays taken.
+    expect(await failure(service.create(user, org, input({ slug: pet.slug })))).toBe("CONFLICT:slug_taken");
+
+    const restored = await service.restore(user, org, pet.id);
+    expect(restored).toMatchObject({ status: "withheld", archive: null, slug: pet.slug, healthSummary: "Vacunas al día", images: [{ id: image.id }, { id: other.id }] });
+    expect((await service.getPublished(pet.slug)).status).toBe("withheld");
+    await service.restore(user, org, pet.id);
+    expect(await eventsOf(pet.id)).toEqual([["archived", user], ["restored", user]]);
+  });
+
+  test("adopted pets can be archived and stay adopted; open adoptions prevent it", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    activity = "active";
+    expect(await failure(service.archive(user, org, pet.id))).toBe("CONFLICT:archive_active_adoption");
+    activity = "none";
+    await force(pet.id, "in_process");
+    expect(await failure(service.archive(user, org, pet.id))).toBe("CONFLICT:archive_active_adoption");
+    await force(pet.id, "adopted");
+    expect((await service.archive(user, org, pet.id)).status).toBe("adopted");
+    expect((await service.restore(user, org, pet.id)).status).toBe("adopted");
+  });
+
+  test("only who may delete pets can archive and restore them, and only in their organization", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    const editor = await member(org, ["pets:view", "pets:create", "pets:update"]);
+    const outsider = await setup();
+    for (const action of ["archive", "restore"] as const) {
+      expect(await failure(service[action](editor, org, pet.id))).toBe("DENIED");
+      expect(await failure(service[action](outsider.user, org, pet.id))).toBe("DENIED");
+      expect(await failure(service[action](outsider.user, outsider.org, pet.id))).toBe("NOT_FOUND");
+    }
+    expect((await service.get(user, org, pet.id)).archive).toBeNull();
+  });
+
+  test("history survives the account that made it", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input());
+    await service.archive(user, org, pet.id);
+    await handle.db.delete(users).where(eq(users.id, user));
+    expect((await repo.find(org, pet.id))?.archive).toEqual({ at: expect.any(Date), by: null });
+    expect(await eventsOf(pet.id)).toEqual([["archived", null]]);
   });
 
   test("links survive any number of renames, also going back to an old name", async () => {
@@ -226,14 +347,14 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
   test("each operation requires its own permission", async () => {
     const { org, user } = await setup();
     const pet = await service.create(user, org, input());
-    const viewer = member(org, ["pets:view"]);
+    const viewer = await member(org, ["pets:view"]);
     expect(await failure(service.get(viewer, org, pet.id))).toBe("ok");
     expect(await failure(service.create(viewer, org, input()))).toBe("DENIED");
     expect(await failure(service.update(viewer, org, pet.id, { color: "x" }))).toBe("DENIED");
     expect(await failure(service.changeStatus(viewer, org, pet.id, "withheld"))).toBe("DENIED");
     expect(await failure(service.addImage(viewer, org, pet.id, jpeg))).toBe("DENIED");
     expect(await failure(service.remove(viewer, org, pet.id))).toBe("DENIED");
-    expect(await failure(service.get(member(org, ["pets:update"]), org, pet.id))).toBe("DENIED");
+    expect(await failure(service.get(await member(org, ["pets:update"]), org, pet.id))).toBe("DENIED");
   });
 
   test("gallery: append, reorder, read and delete images together with their files", async () => {
@@ -340,7 +461,7 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
 
     const [person] = await handle.db.insert(users).values({ name: "Ana Quispe", email: `pets-${run}@example.test` }).returning();
     const personal = await newOrg({ kind: "personal", personalOwnerId: person.id, name: "Ana Quispe (personal)", phone: "+51999999999", city: "Cusco" });
-    const own = await service.create(member(personal), personal, input());
+    const own = await service.create(await member(personal), personal, input());
     const expected = { kind: "personal", name: "Particular", city: "Cusco", region: null, bio: null, website: null, phone: null } as const;
     expect((await fullPage(own.slug)).publisher).toEqual(expected);
     expect((await service.searchCatalog({ ...page, search: own.name })).pets[0].publisher).toEqual(expected);

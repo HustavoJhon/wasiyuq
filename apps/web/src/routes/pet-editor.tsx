@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import type { Pet } from "@wasiyuq/validation";
-import { ChevronLeft, ExternalLink, Lock } from "lucide-react";
+import { petSizeLabels, type Pet } from "@wasiyuq/validation";
+import { Archive, ArchiveRestore, ChevronLeft, ExternalLink, Lock } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageMessage } from "../components/page-message";
 import { Group, PetForm, TextField, type PetFormValues } from "../components/pets/pet-form";
-import { PetStatusLabel } from "../components/pets/pet-status";
+import { PetPhoto } from "../components/pets/pet-photo";
+import { PetStateLabel, PetStatusLabel } from "../components/pets/pet-status";
 import { PhotoManager, type ManagedPhoto } from "../components/pets/photo-manager";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
@@ -16,12 +17,13 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedChanges } from "../components/unsaved-changes";
 import { api, errorMessage, fieldErrors, queryKeys } from "../lib/api";
 import { preparePhoto } from "../lib/image-upload";
-import { petKeys, petHealthNotesQuery, petQuery } from "../lib/pets";
+import { petHealthNotesQuery, petKeys, petQuery, summarize } from "../lib/pets";
 import { photoUrl } from "../lib/photos";
 import { cn, formText } from "../lib/utils";
 import { usePublication } from "./organization-pets";
 
 const newRoute = getRouteApi("/app/organizations/$orgId/pets/new");
+const archivedSizes = [[null, "96px"]] as const;
 const editRoute = getRouteApi("/app/organizations/$orgId/pets/$petId");
 
 function useRefreshPets(orgId: string) {
@@ -199,6 +201,7 @@ export function EditPetPage() {
       </div>
     );
   }
+  if (pet.archive) return <ArchivedPet orgId={orgId} pet={pet} permissions={detail.permissions} />;
   if (!detail.permissions.includes("pets:update")) {
     return (
       <EditorFrame orgId={orgId} title={pet.name}>
@@ -250,7 +253,7 @@ function Editor({ orgId, pet, permissions }: { orgId: string; pet: Pet; permissi
       {permissions.includes("pets:view-health-notes") && (
         <HealthNotes orgId={orgId} petId={pet.id} onDirty={permissions.includes("pets:update-health-notes") ? (dirty) => unsaved.setDirty(dirty, "health-notes") : undefined} />
       )}
-      {permissions.includes("pets:delete") && <DeletePet orgId={orgId} pet={pet} onDeleted={unsaved.discard} />}
+      {permissions.includes("pets:delete") && <ArchivePet orgId={orgId} pet={pet} onArchived={unsaved.discard} />}
       {unsaved.dialog}
       <SaveBar dirty={unsaved.dirty} invalid={invalid}>
         <Button type="submit" form="pet-form" disabled={save.isPending}>
@@ -395,37 +398,94 @@ function HealthNotes({ orgId, petId, onDirty }: { orgId: string; petId: string; 
   );
 }
 
-function DeletePet({ orgId, pet, onDeleted }: { orgId: string; pet: Pet; onDeleted: () => void }) {
+/** Deleting is not offered: the server refuses it until the adoptions module can say that nothing depends on the pet. */
+function ArchivePet({ orgId, pet, onArchived }: { orgId: string; pet: Pet; onArchived: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const navigate = editRoute.useNavigate();
-  const queryClient = useQueryClient();
   const refresh = useRefreshPets(orgId);
-  const remove = useMutation({
-    mutationFn: () => api.deletePet(orgId, pet.id),
+  const archive = useMutation({
+    mutationFn: () => api.archivePet(orgId, pet.id),
     onSuccess: async () => {
-      onDeleted();
-      toast.success(`${pet.name} se eliminó`);
+      onArchived();
+      toast.success(`${pet.name} se archivó`);
       await navigate({ to: "/app/organizations/$orgId/pets", params: { orgId } });
-      queryClient.removeQueries({ queryKey: petQuery(orgId, pet.id).queryKey });
       await refresh();
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) => {
+      setConfirming(false);
+      toast.error(errorMessage(error));
+    },
   });
+  const adopting = pet.status === "in_process";
   return (
-    <div className="mt-14 border-t pt-8">
-      <Button variant="ghost" className="-ml-5 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirming(true)}>
-        Eliminar mascota
+    <section aria-labelledby="archive" className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t pt-8">
+      <div className="min-w-0 flex-1 basis-56">
+        <h2 id="archive" className="font-semibold tracking-tight">
+          Archivar
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          {adopting ? "Tiene una adopción en curso: podrás archivarla cuando termine." : "La retira del catálogo y de esta lista sin borrar nada. Podrás restaurarla."}
+        </p>
+      </div>
+      <Button variant="outline" size="sm" disabled={adopting} onClick={() => setConfirming(true)}>
+        <Archive aria-hidden /> Archivar mascota
       </Button>
       <ConfirmDialog
         open={confirming}
-        title={`¿Eliminar a ${pet.name}?`}
-        description="Dejará de verse en el catálogo y en esta lista. Si solo quieres ocultarla un tiempo, puedes reservarla."
-        confirmLabel="Eliminar"
-        pendingLabel="Eliminando…"
-        pending={remove.isPending}
+        title={`¿Archivar a ${pet.name}?`}
+        description="Su ficha pública y sus fotos dejarán de verse, también para quien tenga el enlace. Se conserva todo y podrás restaurarla cuando quieras."
+        confirmLabel="Archivar"
+        pendingLabel="Archivando…"
+        pending={archive.isPending}
         onCancel={() => setConfirming(false)}
-        onConfirm={() => remove.mutate()}
+        onConfirm={() => archive.mutate()}
       />
-    </div>
+    </section>
+  );
+}
+
+const longDate = new Intl.DateTimeFormat("es-PE", { dateStyle: "long" });
+
+function ArchivedPet({ orgId, pet, permissions }: { orgId: string; pet: Pet; permissions: readonly string[] }) {
+  const refresh = useRefreshPets(orgId);
+  const restore = useMutation({
+    mutationFn: () => api.restorePet(orgId, pet.id),
+    onSuccess: async () => {
+      await refresh();
+      toast.success(pet.status === "adopted" ? `${pet.name} se restauró` : `${pet.name} se restauró como reservada`);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const archive = pet.archive!;
+  return (
+    <EditorFrame orgId={orgId} title={pet.name}>
+      <section aria-label="Archivo" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-muted p-5">
+        <div className="min-w-0 flex-1 basis-56">
+          <PetStateLabel pet={pet} />
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {archive.by ? `${archive.by} la archivó` : "Se archivó"} el <time dateTime={archive.at}>{longDate.format(new Date(archive.at))}</time>. No es visible para el público.
+            {pet.status !== "adopted" && " Al restaurarla quedará reservada hasta que la publiques."}
+          </p>
+        </div>
+        {permissions.includes("pets:delete") && (
+          <Button size="sm" disabled={restore.isPending} onClick={() => restore.mutate()}>
+            <ArchiveRestore aria-hidden /> {restore.isPending ? "Restaurando…" : "Restaurar"}
+          </Button>
+        )}
+      </section>
+      <div className="mt-8 flex items-center gap-5">
+        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl">
+          <PetPhoto image={pet.images[0]} alt="" boxSizes={archivedSizes} />
+        </div>
+        <div className="min-w-0">
+          <p className="break-words font-medium">{summarize(pet)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {petSizeLabels[pet.size]}
+            {pet.images.length > 0 && ` · ${pet.images.length === 1 ? "1 foto" : `${pet.images.length} fotos`}`}
+          </p>
+        </div>
+      </div>
+      {permissions.includes("pets:view-health-notes") && <HealthNotes orgId={orgId} petId={pet.id} />}
+    </EditorFrame>
   );
 }

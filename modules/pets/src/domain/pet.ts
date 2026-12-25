@@ -31,6 +31,8 @@ export interface Pet extends PetProfile {
   slug: string;
   status: PetStatus;
   images: PetImage[];
+  /** Withdrawn by the team: hidden from the public and frozen until it is restored. */
+  archive: { at: Date; /** null when that account no longer exists. */ by: string | null } | null;
   createdAt: Date;
   updatedAt: Date;
 }

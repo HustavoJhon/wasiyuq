@@ -144,6 +144,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     pet: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}`, petResponse),
     createPet: (orgId: string, input: CreatePetRequest) => call("POST", petsOf(orgId), petResponse, input),
     updatePet: (orgId: string, petId: string, changes: UpdatePetRequest) => call("PATCH", `${petsOf(orgId)}/${petId}`, petResponse, changes),
+    archivePet: (orgId: string, petId: string) => call("POST", `${petsOf(orgId)}/${petId}/archive`, petResponse),
+    restorePet: (orgId: string, petId: string) => call("POST", `${petsOf(orgId)}/${petId}/restore`, petResponse),
     petHealthNotes: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema),
     updatePetHealthNotes: (orgId: string, petId: string, healthNotes: string | null) =>
       call("PUT", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema, { healthNotes }),

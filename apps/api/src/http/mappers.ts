@@ -124,6 +124,7 @@ export const toPet = (pet: Pet): PetDto => ({
   ...petDetails(pet),
   images: pet.images.map((image) => toPetImage(pet, image)),
   organizationId: pet.organizationId,
+  archive: pet.archive && { at: pet.archive.at.toISOString(), by: pet.archive.by },
   updatedAt: pet.updatedAt.toISOString(),
 });
 

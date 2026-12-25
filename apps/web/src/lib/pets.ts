@@ -84,6 +84,7 @@ declare module "@tanstack/react-router" {
   }
 }
 export interface ManagementSearch {
+  archived?: true;
   status?: PetStatus;
   search?: string;
   page?: number;
@@ -109,6 +110,7 @@ export const parseCatalogSearch = (s: Record<string, unknown>): CatalogSearch =>
   page: pageNumber(s.page),
 });
 export const parseManagementSearch = (s: Record<string, unknown>): ManagementSearch => ({
+  archived: s.archived === true || s.archived === "true" ? true : undefined,
   status: oneOf(petStatuses, s.status),
   search: text(s.search),
   page: pageNumber(s.page),

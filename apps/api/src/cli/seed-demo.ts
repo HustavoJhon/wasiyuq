@@ -78,7 +78,8 @@ try {
     }
     if (profile) organizationIds.set(profile.name, organizationId);
     const existing = await pets.list(organizationId, { page: 1, perPage: 1000, sort: "recent" });
-    const names = new Set(existing.pets.map((pet) => pet.name));
+    const archived = await pets.list(organizationId, { page: 1, perPage: 1000, sort: "recent", archived: true });
+    const names = new Set([...existing.pets, ...archived.pets].map((pet) => pet.name));
     // Demo pets from before health information was split: their text was the public one, and became internal.
     for (const pet of existing.pets) {
       const demo = demoPets.find((candidate) => candidate.name === pet.name);

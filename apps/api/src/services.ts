@@ -11,7 +11,7 @@ import {
   type EmailSender,
 } from "@wasiyuq/module-identity";
 import { DrizzleOrganizationRepository, OrganizationService } from "@wasiyuq/module-organizations";
-import { BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
+import { adoptionsUnavailable, BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
 import { organizationRoleLabels } from "@wasiyuq/validation";
 import type { ApiServices } from "./http/context";
 import { safeErrorMeta } from "./http/errors";
@@ -60,6 +60,7 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
     new LocalImageStorage(overrides.mediaRoot ?? loadMediaRoot(process.env)),
     new BunImageResizer(),
     organizations,
+    adoptionsUnavailable,
     (message, error) => log("warn", message, safeErrorMeta(error)),
   );
 

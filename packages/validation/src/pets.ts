@@ -109,7 +109,7 @@ const listQuery = (defaultPageSize: number) => ({
 
 export const publicPetsQuerySchema = z.object({ ...listQuery(12), size: filter(z.enum(petSizes)), gender: filter(z.enum(petGenders)) });
 export type PublicPetsQuery = z.input<typeof publicPetsQuerySchema>;
-export const organizationPetsQuerySchema = z.object({ ...listQuery(20), status: filter(z.enum(petStatuses)) });
+export const organizationPetsQuerySchema = z.object({ ...listQuery(20), status: filter(z.enum(petStatuses)), archived: filter(z.enum(["true", "false"]).transform((value) => value === "true")) });
 export type OrganizationPetsQuery = z.input<typeof organizationPetsQuerySchema>;
 
 /** Widths (px) in which photos can be requested with `?w=`. Anything else would let clients fill the storage. */
@@ -189,6 +189,8 @@ export const petSchema = z.object({
   description: z.string().nullable(),
   healthSummary: z.string().nullable(),
   images: z.array(petImageSchema),
+  /** Present while the pet is archived. Its `status` is then what it will have once restored. */
+  archive: z.object({ at: z.string(), by: z.string().nullable() }).nullable(),
   updatedAt: z.string(),
 });
 export type Pet = z.infer<typeof petSchema>;
@@ -212,6 +214,8 @@ export type PublicPetsResponse = z.infer<typeof publicPetsResponseSchema>;
 export const organizationPetsResponseSchema = z.object({
   pets: z.array(petSchema),
   pagination: paginationSchema,
+  /** Without archived pets, which are counted apart. */
   statusCounts: z.record(z.enum(petStatuses), z.number().int()),
+  archivedCount: z.number().int(),
 });
 export type OrganizationPetsResponse = z.infer<typeof organizationPetsResponseSchema>;

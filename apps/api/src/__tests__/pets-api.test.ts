@@ -111,7 +111,7 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     expect(await codeOf(await request(org.pets, { cookie: org.cookie, body: valid(), origin: "https://evil.example" }))).toBe("403 INVALID_ORIGIN");
   });
 
-  test("full lifecycle: create, publish, edit, pause and delete", async () => {
+  test("full lifecycle: create, publish, edit, pause, archive and restore", async () => {
     const org = await newOrg();
     const pet = await newPet(org, { ...valid(), breed: "Mestizo", ageYears: 2, gender: "female", healthSummary: "Vacunas al día" });
     expect(pet).toMatchObject({ status: "available", ageYears: 2, ageMonths: 0, organizationId: org.id });
@@ -132,9 +132,18 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     const listing = organizationPetsResponseSchema.parse(await (await request(`${org.pets}?status=withheld`, { cookie: org.cookie })).json());
     expect(listing).toMatchObject({ pets: [{ id: pet.id }], statusCounts: { withheld: 1, available: 0 } });
 
-    expect((await request(`${org.pets}/${pet.id}`, { method: "DELETE", cookie: org.cookie })).status).toBe(204);
-    expect(await codeOf(await request(`${org.pets}/${pet.id}`, { cookie: org.cookie }))).toBe("404 NOT_FOUND");
+    // Nobody can tell yet whether a pet has adoption processes, so nobody can delete one.
+    expect(await codeOf(await request(`${org.pets}/${pet.id}`, { method: "DELETE", cookie: org.cookie }))).toBe("409 CONFLICT");
+    const archived = petSchema.parse((await (await request(`${org.pets}/${pet.id}/archive`, { method: "POST", cookie: org.cookie })).json()).pet);
+    expect(archived).toMatchObject({ status: "withheld", archive: { by: "Usuario" } });
     expect(await codeOf(await request(`/api/v1/public/pets/${pet.slug}`))).toBe("404 NOT_FOUND");
+    expect(await codeOf(await request(`${org.pets}/${pet.id}`, { method: "PATCH", cookie: org.cookie, body: { color: "Negro" } }))).toBe("409 CONFLICT");
+    const pets = async (query: string) => organizationPetsResponseSchema.parse(await (await request(`${org.pets}${query}`, { cookie: org.cookie })).json());
+    expect(await pets("")).toMatchObject({ pets: [], archivedCount: 1, statusCounts: { withheld: 0 } });
+    expect(await pets("?archived=true")).toMatchObject({ pets: [{ id: pet.id, archive: { by: "Usuario" } }] });
+    const restored = await request(`${org.pets}/${pet.id}/restore`, { method: "POST", cookie: org.cookie });
+    expect((await restored.json()).pet).toMatchObject({ status: "withheld", archive: null });
+    expect(reservedPetSchema.safeParse((await (await request(`/api/v1/public/pets/${pet.slug}`)).json()).pet).success).toBe(true);
   });
 
   test("validation: field issues, forbidden statuses, unknown fields, bad queries and ids", async () => {
@@ -175,6 +184,8 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
         ["POST", `${base}/${pet.id}/images`, { file: PNG }],
         ["PUT", `${base}/${pet.id}/images/order`, { body: { imageIds: [image.id] } }],
         ["DELETE", `${base}/${pet.id}/images/${image.id}`, {}],
+        ["POST", `${base}/${pet.id}/archive`, {}],
+        ["POST", `${base}/${pet.id}/restore`, {}],
         ["DELETE", `${base}/${pet.id}`, {}],
       ] as const) {
         const res = await request(path, { method, cookie: other.cookie, ...init });
@@ -193,14 +204,14 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
   test("RBAC: every role gets exactly its documented pet permissions", async () => {
     const org = await newOrg();
     const pet = await newPet(org);
-    const expected: Record<Exclude<OrganizationRole, "owner">, [view: number, create: number, update: number, status: number, remove: number]> = {
-      admin: [200, 201, 200, 200, 204],
-      organization_manager: [200, 201, 200, 200, 204],
-      pet_manager: [200, 201, 200, 200, 204],
-      adoptions_coordinator: [200, 403, 403, 403, 403],
-      member: [200, 403, 403, 403, 403],
-      viewer: [200, 403, 403, 403, 403],
-      blog_editor: [403, 403, 403, 403, 403],
+    const expected: Record<Exclude<OrganizationRole, "owner">, [view: number, create: number, update: number, status: number, archive: number, restore: number, remove: number]> = {
+      admin: [200, 201, 200, 200, 200, 200, 409],
+      organization_manager: [200, 201, 200, 200, 200, 200, 409],
+      pet_manager: [200, 201, 200, 200, 200, 200, 409],
+      adoptions_coordinator: [200, 403, 403, 403, 403, 403, 403],
+      member: [200, 403, 403, 403, 403, 403, 403],
+      viewer: [200, 403, 403, 403, 403, 403, 403],
+      blog_editor: [403, 403, 403, 403, 403, 403, 403],
     };
     for (const [role, statuses] of Object.entries(expected) as [OrganizationRole, number[]][]) {
       const { cookie } = await joinAs(org.id, role);
@@ -210,6 +221,9 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
         (await request(org.pets, { cookie, body: valid() })).status,
         (await request(`${org.pets}/${pet.id}`, { method: "PATCH", cookie, body: { color: role } })).status,
         (await request(`${org.pets}/${pet.id}/status`, { method: "PUT", cookie, body: { status: "available" } })).status,
+        (await request(`${org.pets}/${disposable.id}/archive`, { method: "POST", cookie })).status,
+        (await request(`${org.pets}/${disposable.id}/restore`, { method: "POST", cookie })).status,
+        // Allowed by the role, refused by the rule: there is no adoptions module to ask yet.
         (await request(`${org.pets}/${disposable.id}`, { method: "DELETE", cookie })).status,
       ];
       expect([role, actual]).toEqual([role, statuses]);

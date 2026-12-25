@@ -3,9 +3,10 @@ import { isUuid, PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type
 import { conflict, imageNotFound, PetError, petNotFound } from "../domain/errors";
 import { sanitizeImage } from "../domain/image-file";
 import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetImage, type PetProfile } from "../domain/pet";
-import { assertTransition } from "../domain/status";
+import { assertCanArchive, assertCanDelete, assertTransition, statusOnArchive } from "../domain/status";
 import {
   SlugTakenError,
+  type AdoptionProcesses,
   type CatalogFilters,
   type OrganizationPetFilters,
   type PetAuthorizer,
@@ -35,6 +36,7 @@ export class PetService {
     private readonly storage: PetImageStorage,
     private readonly resizer: PetImageResizer,
     private readonly authorizer: PetAuthorizer,
+    private readonly adoptions: AdoptionProcesses,
     /** Harmless problems that should still be noticed (a leftover file, a photo that cannot be resized). */
     private readonly onWarning: (message: string, error: unknown) => void = () => {},
   ) {}
@@ -77,8 +79,12 @@ export class PetService {
 
   async list(userId: string, organizationId: string, filters: OrganizationPetFilters) {
     await this.authorizer.authorize(userId, organizationId, "pets:view");
-    const [result, statusCounts] = await Promise.all([this.repo.list(organizationId, filters), this.repo.countByStatus(organizationId)]);
-    return { ...result, statusCounts };
+    const [result, statusCounts, archivedCount] = await Promise.all([
+      this.repo.list(organizationId, filters),
+      this.repo.countByStatus(organizationId),
+      this.repo.countArchived(organizationId),
+    ]);
+    return { ...result, statusCounts, archivedCount };
   }
 
   async get(userId: string, organizationId: string, petId: string): Promise<Pet> {
@@ -115,7 +121,7 @@ export class PetService {
   }
 
   async update(userId: string, organizationId: string, petId: string, input: Partial<PetInput>): Promise<Pet> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const { slug: requestedSlug, ...rest } = input;
     const changes: PetChanges = { ...rest };
     if (input.ageYears !== undefined || input.ageMonths !== undefined) {
@@ -147,28 +153,44 @@ export class PetService {
   }
 
   async updateHealthNotes(userId: string, organizationId: string, petId: string, notes: string | null): Promise<string | null> {
-    await this.authorizer.authorize(userId, organizationId, "pets:update-health-notes");
+    await this.requireActivePet(userId, organizationId, petId, "pets:update-health-notes");
     if (!(await this.repo.updateHealthNotes(organizationId, petId, notes))) throw petNotFound();
     return notes;
   }
 
   /** Pause (`withheld`) or resume (`available`) the publication. Adoption statuses are not reachable from here. */
   async changeStatus(userId: string, organizationId: string, petId: string, to: ManualPetStatus): Promise<Pet> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     if (pet.status === to) return pet;
     assertTransition(pet.status, to, "manual");
     if (!(await this.repo.changeStatus(organizationId, petId, pet.status, to))) throw statusChanged();
     return this.reload(organizationId, petId);
   }
 
-  /** Soft delete: the row, its slug and its images are kept. */
+  /** Withdraw a pet without losing anything. Whoever may delete pets may archive and restore them. */
+  async archive(userId: string, organizationId: string, petId: string): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    if (pet.archive) return pet;
+    assertCanArchive(pet.status, await this.adoptions.activityOf(petId));
+    if (!(await this.repo.archive(organizationId, petId, userId, pet.status, statusOnArchive(pet.status)))) throw statusChanged();
+    return this.reload(organizationId, petId);
+  }
+
+  async restore(userId: string, organizationId: string, petId: string): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    if (pet.archive) await this.repo.restore(organizationId, petId, userId);
+    return this.reload(organizationId, petId);
+  }
+
+  /** Soft delete: the row, its slugs, its images and its history are kept, but nobody can recover it from the application. */
   async remove(userId: string, organizationId: string, petId: string): Promise<void> {
-    await this.authorizer.authorize(userId, organizationId, "pets:delete");
-    if (!(await this.repo.softDelete(organizationId, petId))) throw petNotFound();
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    assertCanDelete(pet.status, await this.adoptions.activityOf(petId));
+    if (!(await this.repo.softDelete(organizationId, petId, userId, pet.status))) throw statusChanged();
   }
 
   async addImage(userId: string, organizationId: string, petId: string, file: Uint8Array): Promise<PetImage> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     assertCanAddImage(pet.images.length);
     if (file.byteLength > PET_IMAGE_MAX_BYTES) throw new PetError("PAYLOAD_TOO_LARGE", "La foto supera los 5 MB", "image_too_large");
     const image = sanitizeImage(file);
@@ -193,14 +215,14 @@ export class PetService {
   }
 
   async removeImage(userId: string, organizationId: string, petId: string, imageId: string): Promise<void> {
-    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const storageKey = await this.repo.removeImage(organizationId, petId, imageId);
     if (!storageKey) throw imageNotFound();
     await this.discardFile(storageKey);
   }
 
   async reorderImages(userId: string, organizationId: string, petId: string, imageIds: string[]): Promise<Pet> {
-    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const found = await this.repo.reorderImages(organizationId, petId, imageIds, (current) => assertSameImages(current, imageIds));
     if (!found) throw petNotFound();
     return this.reload(organizationId, petId);
@@ -211,6 +233,12 @@ export class PetService {
   private async requirePet(userId: string, organizationId: string, petId: string, permission: OrganizationPermission): Promise<Pet> {
     await this.authorizer.authorize(userId, organizationId, permission);
     return this.reload(organizationId, petId);
+  }
+
+  private async requireActivePet(userId: string, organizationId: string, petId: string, permission: OrganizationPermission): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, permission);
+    if (pet.archive) throw conflict("Esta mascota está archivada. Restáurala para poder cambiarla", "archived");
+    return pet;
   }
 
   private async reload(organizationId: string, petId: string): Promise<Pet> {

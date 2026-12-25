@@ -21,8 +21,8 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
   app.get("/", async (c) => {
     const orgId = uuidParam(c, "orgId");
     const query = parseQuery(c, organizationPetsQuerySchema);
-    const result = await pets.list(currentAuth(c).user.id, orgId, query);
-    return c.json({ pets: result.pets.map(toPet), pagination: toPagination(query, result.total), statusCounts: result.statusCounts });
+    const { pets: found, total, ...counts } = await pets.list(currentAuth(c).user.id, orgId, query);
+    return c.json({ pets: found.map(toPet), pagination: toPagination(query, total), ...counts });
   });
 
   app.post("/", async (c) => {
@@ -45,6 +45,14 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
     await pets.remove(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"));
     return c.body(null, 204);
   });
+
+  app.post("/:petId/archive", async (c) =>
+    c.json({ pet: toPet(await pets.archive(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"))) }),
+  );
+
+  app.post("/:petId/restore", async (c) =>
+    c.json({ pet: toPet(await pets.restore(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"))) }),
+  );
 
   app.get("/:petId/health-notes", async (c) =>
     c.json({ healthNotes: await pets.getHealthNotes(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId")) }),
