@@ -82,6 +82,11 @@ export async function sessionCookie(context: BrowserContext) {
 
 /** Automated WCAG 2.1 A/AA checks: they catch contrast, names, roles and structure, not everything. */
 export async function expectAccessible(page: Page, where: string) {
+  // Something halfway through fading in has, for an instant, less contrast than its design.
+  await page.waitForFunction(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity);
+  });
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), `accessibility of ${where}`).toEqual([]);
 }
