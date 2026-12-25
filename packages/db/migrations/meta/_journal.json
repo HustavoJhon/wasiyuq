@@ -15,6 +15,13 @@
       "when": 1798227079548,
       "tag": "0001_pets",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798232206528,
+      "tag": "0002_pet_slugs",
+      "breakpoints": true
     }
   ]
 }

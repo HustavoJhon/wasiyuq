@@ -240,6 +240,29 @@ describe.skipIf(!testDb)("pets HTTP API", () => {
     expect((await request(second.url)).status).toBe(404);
   });
 
+  test("links: previous names and the permanent id redirect in one step to the current address", async () => {
+    const org = await newOrg();
+    const pet = await newPet(org);
+    const rename = async (name: string) =>
+      petSchema.parse((await (await request(`${org.pets}/${pet.id}`, { method: "PATCH", cookie: org.cookie, body: { name } })).json()).pet).slug;
+    const slugs = [pet.slug, await rename(`Kusi ${run} ${++seq}`), await rename(`Sol ${run} ${++seq}`)];
+    const page = (reference: string) => `/api/v1/public/pets/${reference}`;
+    for (const reference of [slugs[0], slugs[1], pet.id]) {
+      const res = await request(page(reference));
+      expect([res.status, res.headers.get("location"), res.headers.get("cache-control")]).toEqual([301, page(slugs[2]), "no-cache"]);
+      expect(await res.text()).toBe("");
+    }
+    expect((await request(page(slugs[2]))).status).toBe(200);
+
+    // Back to the first name: the direction of the redirect flips, without a loop.
+    expect(await rename(pet.name)).toBe(slugs[0]);
+    expect((await request(page(slugs[0]))).status).toBe(200);
+    expect((await request(page(slugs[2]))).headers.get("location")).toBe(page(slugs[0]));
+
+    for (const unknown of ["no-existe", crypto.randomUUID(), "Mayúsculas"]) expect(await codeOf(await request(page(unknown)))).toBe("404 NOT_FOUND");
+    expect(await codeOf(await request(org.pets, { cookie: org.cookie, body: { ...valid(), slug: crypto.randomUUID() } }))).toBe("400 VALIDATION_FAILED");
+  });
+
   test("images: only the offered sizes can be requested", async () => {
     const org = await newOrg();
     const pet = await newPet(org);

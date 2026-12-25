@@ -46,8 +46,8 @@ export type PetChanges = Partial<PetProfile & { slug: string }>;
  * a pet id from another organization behaves like a missing pet. Deleted pets are invisible everywhere.
  */
 export interface PetRepository {
-  /** Every slug starting with `base`, including deleted pets and other organizations. */
-  slugsStartingWith(base: string): Promise<string[]>;
+  /** Slugs starting with `base` that any pet has or had, except those of `exceptPetId`, which may take its own back. */
+  reservedSlugs(base: string, exceptPetId?: string): Promise<string[]>;
   create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }): Promise<Pet>;
   find(organizationId: string, petId: string): Promise<Pet | null>;
   list(organizationId: string, filters: OrganizationPetFilters): Promise<{ pets: Pet[]; total: number }>;
@@ -68,7 +68,8 @@ export interface PetRepository {
   searchCatalog(filters: CatalogFilters): Promise<{ pets: PublishedPet[]; total: number }>;
   /** Listed pets of each species that match every other filter. */
   countCatalogBySpecies(filters: Omit<CatalogFilters, "species">): Promise<Record<PetSpecies, number>>;
-  findPublished(slug: string): Promise<PublishedPet | null>;
+  /** By current slug, previous slug or id. */
+  findPublished(reference: string): Promise<PublishedPet | null>;
   findPublishedImage(imageId: string): Promise<PetImage | null>;
 }
 

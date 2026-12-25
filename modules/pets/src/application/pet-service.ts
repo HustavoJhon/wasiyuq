@@ -1,5 +1,5 @@
 import { nextAvailableSlug, slugify } from "@wasiyuq/core";
-import { PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type OrganizationPermission, type PetImageType, type PetImageWidth } from "@wasiyuq/validation";
+import { isUuid, PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type OrganizationPermission, type PetImageType, type PetImageWidth } from "@wasiyuq/validation";
 import { conflict, imageNotFound, PetError, petNotFound } from "../domain/errors";
 import { sanitizeImage } from "../domain/image-file";
 import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetImage, type PetProfile } from "../domain/pet";
@@ -44,9 +44,12 @@ export class PetService {
     return { pets: result.pets.map(withSafePublisher), total: result.total, speciesCounts };
   }
 
-  /** Any non-deleted pet can be opened by its link, whatever its status (legacy `Public\PetController::show`). */
-  async getPublished(slug: string): Promise<PublishedPet> {
-    const pet = await this.repo.findPublished(slug);
+  /**
+   * Any non-deleted pet can be opened by its link, whatever its status (legacy `Public\PetController::show`). Links use
+   * the current slug, a previous one or the permanent id: compare `slug` with the reference to know if it is canonical.
+   */
+  async getPublished(reference: string): Promise<PublishedPet> {
+    const pet = await this.repo.findPublished(reference);
     if (!pet) throw petNotFound();
     return withSafePublisher(pet);
   }
@@ -116,7 +119,7 @@ export class PetService {
     // Legacy behaviour: renaming regenerates the slug unless one is given.
     const renamed = input.name !== undefined && input.name !== pet.name;
     if (requestedSlug === pet.slug || (requestedSlug === undefined && !renamed)) return save(pet.slug);
-    return this.withSlug(input.name ?? pet.name, requestedSlug, save, pet.slug);
+    return this.withSlug(input.name ?? pet.name, requestedSlug, save, petId);
   }
 
   /** Pause (`withheld`) or resume (`available`) the publication. Adoption statuses are not reachable from here. */
@@ -224,10 +227,11 @@ export class PetService {
   }
 
   /** Use the requested slug (conflict if taken) or derive a free one from the name, retrying on concurrent clashes. */
-  private async withSlug<T>(name: string, requested: string | undefined, save: (slug: string) => Promise<T>, ownSlug?: string): Promise<T> {
-    const base = slugify(name) || "mascota";
+  private async withSlug<T>(name: string, requested: string | undefined, save: (slug: string) => Promise<T>, petId?: string): Promise<T> {
+    const fromName = slugify(name);
+    const base = fromName && !isUuid(fromName) ? fromName : "mascota";
     for (let attempt = 0; attempt < 5; attempt++) {
-      const slug = requested ?? nextAvailableSlug(base, (await this.repo.slugsStartingWith(base)).filter((taken) => taken !== ownSlug));
+      const slug = requested ?? nextAvailableSlug(base, await this.repo.reservedSlugs(base, petId));
       try {
         return await save(slug);
       } catch (error) {

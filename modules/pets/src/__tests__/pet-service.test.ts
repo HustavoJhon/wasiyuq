@@ -128,6 +128,44 @@ describe.skipIf(!testDb)("PetService (PostgreSQL)", () => {
     expect((await service.create(a.user, a.org, input({ name: "🐾" }))).slug).toStartWith("mascota");
   });
 
+  test("links survive any number of renames, also going back to an old name", async () => {
+    const { org, user } = await setup();
+    const pet = await service.create(user, org, input({ name: `Uno ${run}` }));
+    const names = ["Dos", "Tres", "Uno", "Dos"].map((name) => `${name} ${run}`);
+    const slugs = [pet.slug];
+    for (const name of names) slugs.push((await service.update(user, org, pet.id, { name })).slug);
+    // Taking an own name back reuses its address instead of numbering it.
+    expect(slugs).toEqual(["uno", "dos", "tres", "uno", "dos"].map((base) => `${base}-${run}`));
+    for (const reference of [...slugs, pet.id]) {
+      expect(await service.getPublished(reference)).toMatchObject({ id: pet.id, slug: `dos-${run}` });
+    }
+  });
+
+  test("an address is never reused by another pet, even if its owner was renamed or deleted", async () => {
+    const [a, b] = [await setup(), await setup()];
+    const pet = await service.create(a.user, a.org, input({ name: `Reserva ${run}` }));
+    await service.update(a.user, a.org, pet.id, { name: `Otra ${run}` });
+    const taken = `reserva-${run}`;
+    expect((await service.create(b.user, b.org, input({ name: `Reserva ${run}` }))).slug).toBe(`${taken}-1`);
+    expect(await failure(service.create(b.user, b.org, input({ slug: taken })))).toBe("CONFLICT:slug_taken");
+    const other = await service.create(b.user, b.org, input());
+    expect(await failure(service.update(b.user, b.org, other.id, { slug: taken, color: "Gris" }))).toBe("CONFLICT:slug_taken");
+    // The rejected change left nothing behind.
+    expect(await service.get(b.user, b.org, other.id)).toMatchObject({ slug: other.slug, color: null });
+    await handle.db.update(pets).set({ deletedAt: new Date() }).where(eq(pets.id, pet.id));
+    expect(await failure(service.create(b.user, b.org, input({ slug: taken })))).toBe("CONFLICT:slug_taken");
+    expect(await failure(service.getPublished(taken))).toBe("NOT_FOUND");
+    // Nor can a name imitate another pet's permanent id.
+    expect((await service.create(b.user, b.org, input({ name: crypto.randomUUID() }))).slug).toStartWith("mascota");
+  });
+
+  test("two pets renamed to the same name at once get different addresses", async () => {
+    const { org, user } = await setup();
+    const created = await Promise.all(Array.from({ length: 4 }, () => service.create(user, org, input())));
+    const renamed = await Promise.all(created.map((pet) => service.update(user, org, pet.id, { name: `Carrera ${run}` })));
+    expect(new Set(renamed.map((pet) => pet.slug)).size).toBe(4);
+  });
+
   test("concurrent pets with the same name all get different slugs", async () => {
     const { org, user } = await setup();
     const created = await Promise.all(Array.from({ length: 4 }, () => service.create(user, org, input({ name: `Gemelo ${run}` }))));

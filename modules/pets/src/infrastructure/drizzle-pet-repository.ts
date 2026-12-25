@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
-import { organizations, petImages, pets, type Database } from "@wasiyuq/db";
-import { petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { organizations, petImages, pets, petSlugs, type Database } from "@wasiyuq/db";
+import { isUuid, petSpecies, petStatuses, type OrganizationKind, type PetGender, type PetImageType, type PetSize, type PetSpecies, type PetStatus } from "@wasiyuq/validation";
 import {
   SlugTakenError,
   type CatalogFilters,
@@ -73,6 +73,18 @@ const listed = ({ size, gender, search }: Pick<CatalogFilters, "size" | "gender"
 const newestFirst = (sort: "recent" | "oldest") => (sort === "oldest" ? [asc(pets.createdAt), asc(pets.id)] : [desc(pets.createdAt), desc(pets.id)]);
 const offsetOf = ({ page, perPage }: Page) => (page - 1) * perPage;
 
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Reserve the slug for this pet forever, or fail if it belongs, or ever belonged, to another one. A concurrent
+ * transaction claiming the same slug makes the insert wait, so exactly one of them wins.
+ */
+async function claimSlug(tx: Transaction, slug: string, petId: string): Promise<void> {
+  await tx.insert(petSlugs).values({ slug, petId }).onConflictDoNothing();
+  const [owner] = await tx.select({ petId: petSlugs.petId }).from(petSlugs).where(eq(petSlugs.slug, slug));
+  if (owner?.petId !== petId) throw new SlugTakenError();
+}
+
 async function translateSlugClash<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
@@ -99,14 +111,22 @@ export class DrizzlePetRepository implements PetRepository {
     return byPet;
   }
 
-  async slugsStartingWith(base: string) {
-    const rows = await this.db.select({ slug: pets.slug }).from(pets).where(like(pets.slug, `${escapeLike(base)}%`));
+  async reservedSlugs(base: string, exceptPetId?: string) {
+    const rows = await this.db
+      .select({ slug: petSlugs.slug })
+      .from(petSlugs)
+      .where(and(like(petSlugs.slug, `${escapeLike(base)}%`), exceptPetId ? ne(petSlugs.petId, exceptPetId) : undefined));
     return rows.map((row) => row.slug);
   }
 
   async create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }) {
-    const [row] = await translateSlugClash(this.db.insert(pets).values(input).returning());
-    return toPet(row, []);
+    return translateSlugClash(
+      this.db.transaction(async (tx) => {
+        const [row] = await tx.insert(pets).values(input).returning();
+        await claimSlug(tx, row.slug, row.id);
+        return toPet(row, []);
+      }),
+    );
   }
 
   async find(organizationId: string, petId: string) {
@@ -142,7 +162,13 @@ export class DrizzlePetRepository implements PetRepository {
   }
 
   async update(organizationId: string, petId: string, changes: PetChanges) {
-    const [row] = await translateSlugClash(this.db.update(pets).set(changes).where(ownPet(organizationId, petId)).returning());
+    const row = await translateSlugClash(
+      this.db.transaction(async (tx) => {
+        const [updated] = await tx.update(pets).set(changes).where(ownPet(organizationId, petId)).returning();
+        if (updated && changes.slug !== undefined) await claimSlug(tx, changes.slug, petId);
+        return updated;
+      }),
+    );
     return row ? toPet(row, (await this.imagesOf([row.id])).get(row.id)!) : null;
   }
 
@@ -228,12 +254,14 @@ export class DrizzlePetRepository implements PetRepository {
     return counts;
   }
 
-  async findPublished(slug: string) {
+  async findPublished(reference: string) {
+    // One hop from any slug to the pet, never from slug to slug: there are no chains or cycles to follow.
+    const petId = isUuid(reference) ? reference : this.db.select({ id: petSlugs.petId }).from(petSlugs).where(eq(petSlugs.slug, reference));
     const [row] = await this.db
       .select({ pet: pets, publisher: publisherColumns })
       .from(pets)
       .innerJoin(organizations, eq(organizations.id, pets.organizationId))
-      .where(and(published, eq(pets.slug, slug)))
+      .where(and(published, typeof petId === "string" ? eq(pets.id, petId) : inArray(pets.id, petId)))
       .limit(1);
     return row ? toPublished(row, (await this.imagesOf([row.pet.id])).get(row.pet.id)!) : null;
   }

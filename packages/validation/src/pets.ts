@@ -52,10 +52,16 @@ const optionalText = (max: number) =>
 const wholeNumber = (max: number) =>
   z.number({ error: "Debe ser un número" }).int("Debe ser un número entero").min(0, "No puede ser negativo").max(max, `Máximo ${max}`).nullable().optional();
 
+export const isUuid = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+
 export const petSlugSchema = z
   .string()
   .max(100, "Máximo 100 caracteres")
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones");
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones")
+  // A pet can also be opened by its id: a slug that looks like one could take over another pet's permanent link.
+  .refine((value) => !isUuid(value), "Usa una dirección que no parezca un identificador");
+/** What may follow `/mascotas/`: the current slug, a previous one or the permanent id. */
+export const petReferenceSchema = z.union([z.string().uuid(), petSlugSchema]);
 
 const petFields = {
   name: z.string().trim().min(1, "Escribe un nombre").max(255, "Máximo 255 caracteres"),

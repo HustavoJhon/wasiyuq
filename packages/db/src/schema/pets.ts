@@ -16,7 +16,7 @@ export const pets = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
-    /** Public URL key. Unique across every organization, including deleted pets (legacy `withTrashed`). */
+    /** Current public URL key. Every slug a pet has had, this one included, stays reserved in `pet_slugs`. */
     slug: text("slug").notNull(),
     species: text("species").notNull(),
     breed: text("breed"),
@@ -51,6 +51,22 @@ export const pets = pgTable(
       sql`(${table.ageYears} is null and ${table.ageMonths} is null) or (${table.ageYears} is not null and ${table.ageMonths} is not null and ${table.ageYears} between 0 and 50 and ${table.ageMonths} between 0 and 11)`,
     ),
   ],
+);
+
+/**
+ * Every slug ever given to a pet, so shared links survive a rename. The primary key guarantees that a slug belongs to
+ * one pet forever, even after that pet is archived or deleted. Rows are only ever added.
+ */
+export const petSlugs = pgTable(
+  "pet_slugs",
+  {
+    slug: text("slug").primaryKey(),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("pet_slugs_pet_idx").on(table.petId), check("pet_slugs_format", sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],
 );
 
 /** Image references and metadata. The bytes live in object storage under `storage_key`. */

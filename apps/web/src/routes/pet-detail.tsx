@@ -3,7 +3,7 @@ import { getRouteApi, Link, useLocation, useRouter } from "@tanstack/react-route
 import { ApiClientError } from "@wasiyuq/api-client";
 import { petSizeLabels, petSpeciesLabels, type PetStatus, type PublicPet } from "@wasiyuq/validation";
 import { ChevronLeft, Globe, MapPin, Phone } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { PageMessage } from "../components/page-message";
 import { PetGallery } from "../components/pets/pet-gallery";
 import { PetStatusLabel } from "../components/pets/pet-status";
@@ -17,12 +17,21 @@ const columns = "mt-4 grid gap-8 sm:mt-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5f
 
 export function PetDetailPage() {
   const { slug } = route.useParams();
+  const navigate = route.useNavigate();
   const queryClient = useQueryClient();
   const { data: pet, error, isPlaceholderData, refetch } = useQuery({
     ...publicPetQuery(slug),
     // Photo and name are already known when coming from the catalog: show them at once.
     placeholderData: () => petFromCatalog(queryClient, slug),
   });
+
+  // Opened inside the app with a previous name or the permanent id: show the current address, without a history entry.
+  const canonical = pet && !isPlaceholderData && pet.slug !== slug ? pet.slug : null;
+  useEffect(() => {
+    if (!canonical) return;
+    queryClient.setQueryData(publicPetQuery(canonical).queryKey, queryClient.getQueryData(publicPetQuery(slug).queryKey));
+    void navigate({ params: { slug: canonical }, state: true, replace: true });
+  }, [canonical, slug, navigate, queryClient]);
 
   return (
     <div className="container pt-4 sm:pt-8">

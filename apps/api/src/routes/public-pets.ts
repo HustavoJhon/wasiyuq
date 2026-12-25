@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { CLIENT_IP_HEADER } from "@wasiyuq/module-identity";
-import { petImageQuerySchema, petSlugSchema, publicPetsQuerySchema } from "@wasiyuq/validation";
+import { petImageQuerySchema, petReferenceSchema, publicPetsQuerySchema } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "../http/context";
 import { errorResponse, httpError } from "../http/errors";
 import { toPagination, toPublicPet, toPublicPetSummary } from "../http/mappers";
@@ -30,10 +30,17 @@ export function publicPetRoutes(services: Pick<ApiServices, "pets">) {
     return c.json({ pets: pets.map(toPublicPetSummary), pagination: toPagination(query, total), speciesCounts });
   });
 
-  app.get("/pets/:slug", async (c) => {
-    const slug = petSlugSchema.safeParse(c.req.param("slug"));
-    if (!slug.success) throw httpError.notFound("Mascota no encontrada");
-    return c.json({ pet: toPublicPet(await services.pets.getPublished(slug.data)) });
+  app.get("/pets/:reference", async (c) => {
+    const reference = petReferenceSchema.safeParse(c.req.param("reference"));
+    if (!reference.success) throw httpError.notFound("Mascota no encontrada");
+    const pet = await services.pets.getPublished(reference.data);
+    if (pet.slug !== reference.data) {
+      // Permanent, but always revalidated: a pet may take an old name back, and browsers that remembered both
+      // redirects would then bounce between them.
+      c.header("Cache-Control", "no-cache");
+      return c.redirect(`/api/v1/public/pets/${pet.slug}`, 301);
+    }
+    return c.json({ pet: toPublicPet(pet) });
   });
 
   app.get("/pet-images/:imageId", async (c) => {
