@@ -11,9 +11,12 @@ import {
   type EmailSender,
 } from "@wasiyuq/module-identity";
 import { DrizzleOrganizationRepository, OrganizationService } from "@wasiyuq/module-organizations";
+import { DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
 import { organizationRoleLabels } from "@wasiyuq/validation";
 import type { ApiServices } from "./http/context";
+import { safeErrorMeta } from "./http/errors";
 import { log } from "./logger";
+import { loadMediaRoot } from "./media";
 
 export interface ServiceOverrides {
   /** Replace the configured transport (tests use MemoryEmailSender or a failing sender). */
@@ -22,6 +25,8 @@ export interface ServiceOverrides {
   retryBaseDelayMs?: number;
   /** Sign-up response floor (timing equalization); tests not about timing lower it. */
   signUpMinDurationMs?: number;
+  /** Folder for uploaded images. Default: `loadMediaRoot(process.env)`. */
+  mediaRoot?: string;
 }
 
 /** Composition root: wires modules together. Modules never import each other's internals. */
@@ -49,9 +54,17 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
     signUpMinDurationMs: overrides.signUpMinDurationMs,
   });
 
+  const pets = new PetService(
+    new DrizzlePetRepository(database.db),
+    new LocalImageStorage(overrides.mediaRoot ?? loadMediaRoot(process.env)),
+    organizations,
+    (error) => log("warn", "pet image file could not be deleted", safeErrorMeta(error)),
+  );
+
   return {
     auth,
     organizations,
+    pets,
     identity: new IdentityService(new DrizzleUserRepository(database.db), new DrizzleSessionRepository(database.db)),
     email,
     trustedOrigins: config.trustedOrigins,

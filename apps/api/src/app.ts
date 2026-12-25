@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { checkDatabaseHealth, describeDatabase, type DatabaseHandle } from "@wasiyuq/db";
-import { healthResponseSchema, readinessResponseSchema, type DependencyCheck } from "@wasiyuq/validation";
+import { healthResponseSchema, PET_IMAGE_MAX_BYTES, readinessResponseSchema, type DependencyCheck } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "./http/context";
 import { errorResponse, HttpError, httpError } from "./http/errors";
 import { originGuard, requestContext, requireAuth, requireVerifiedEmail } from "./http/middleware";
@@ -12,6 +12,8 @@ import { adminRoutes } from "./routes/admin";
 import { invitationRoutes } from "./routes/invitations";
 import { meRoutes } from "./routes/me";
 import { organizationRoutes } from "./routes/organizations";
+import { petRoutes } from "./routes/pets";
+import { publicPetRoutes } from "./routes/public-pets";
 import { roleRoutes } from "./routes/roles";
 
 export interface AppOptions {
@@ -25,6 +27,7 @@ export interface AppOptions {
 }
 
 const SERVICE = "api";
+const PET_IMAGE_UPLOAD = /^\/api\/v1\/organizations\/[^/]+\/pets\/[^/]+\/images$/;
 
 export function createApp(options: AppOptions) {
   const { database, services, isShuttingDown = () => false, readinessTimeoutMs = 2000 } = options;
@@ -80,15 +83,15 @@ export function createApp(options: AppOptions) {
     // Public: which sign-in methods the UI should offer.
     app.get("/api/public/auth-providers", (c) => c.json(services.providers));
 
+    app.route("/api/v1/public", publicPetRoutes(services));
+
     const v1 = new Hono<AppEnv>();
     // Bounded request bodies (defence in depth against oversized payloads reaching validation).
-    v1.use(
-      "*",
-      bodyLimit({
-        maxSize: 64 * 1024,
-        onError: (c) => errorResponse(c, new HttpError("PAYLOAD_TOO_LARGE", "La solicitud es demasiado grande")),
-      }),
-    );
+    const limitBody = (maxSize: number, message: string) =>
+      bodyLimit({ maxSize, onError: (c) => errorResponse(c, new HttpError("PAYLOAD_TOO_LARGE", message)) });
+    const jsonLimit = limitBody(64 * 1024, "La solicitud es demasiado grande");
+    const imageLimit = limitBody(PET_IMAGE_MAX_BYTES, "La foto supera los 5 MB");
+    v1.use("*", (c, next) => (c.req.method === "POST" && PET_IMAGE_UPLOAD.test(c.req.path) ? imageLimit : jsonLimit)(c, next));
     v1.use("*", originGuard(services));
     v1.use("*", requireAuth(services));
     v1.use("*", rateLimit({ windowMs: 60_000, max: 120, key: (c) => c.get("auth")?.user.id ?? null }));
@@ -97,6 +100,7 @@ export function createApp(options: AppOptions) {
     for (const path of ["/organizations", "/organizations/*", "/invitations/*"]) v1.use(path, requireVerifiedEmail);
     v1.use("/invitations/*", rateLimit({ windowMs: 60_000, max: 20, key: (c) => `inv:${c.get("auth")?.user.id ?? ""}` }));
     v1.route("/organizations", organizationRoutes(services));
+    v1.route("/organizations/:orgId/pets", petRoutes(services));
     v1.route("/invitations", invitationRoutes(services));
     v1.route("/admin", adminRoutes(services));
     app.route("/api/v1", v1);

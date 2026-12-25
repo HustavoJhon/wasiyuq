@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { IdentityError } from "@wasiyuq/module-identity";
 import { OrganizationError } from "@wasiyuq/module-organizations";
+import { PetError } from "@wasiyuq/module-pets";
 import type { ApiErrorCode } from "@wasiyuq/validation";
 import { log } from "../logger";
 
@@ -44,7 +45,7 @@ export function errorResponse(c: Context, error: unknown) {
 
   if (error instanceof HttpError) {
     ({ code, message, issues } = error);
-  } else if (error instanceof OrganizationError || error instanceof IdentityError) {
+  } else if (error instanceof OrganizationError || error instanceof IdentityError || error instanceof PetError) {
     code = error.code;
     message = error.message;
     if (code === "FORBIDDEN") log("warn", "authorization denied", { path: c.req.routePath, reason: error.reason, userId: c.get("auth")?.user.id });

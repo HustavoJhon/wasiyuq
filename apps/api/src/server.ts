@@ -20,6 +20,7 @@ import {
 import { createApp } from "./app";
 import type { ApiServices } from "./http/context";
 import { log } from "./logger";
+import { loadMediaRoot } from "./media";
 import { createServices } from "./services";
 
 type Env = Record<string, string | undefined>;
@@ -96,7 +97,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     if (env.NODE_ENV === "production") throw error;
   }
   if (database && authConfig) {
-    services = createServices(database, authConfig);
+    services = createServices(database, authConfig, { mediaRoot: loadMediaRoot(env) });
     if (authConfig.mail.smtp) void verifySmtp(authConfig);
     log("info", "identity services enabled", {
       googleOAuth: Boolean(authConfig.google),
