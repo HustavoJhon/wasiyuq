@@ -132,15 +132,28 @@ export const Group = ({ title, note, children }: { title: string; note?: string;
   </section>
 );
 
-export function TextField({ label, name, rows, defaultValue, hint, error, readOnly }: { label: string; name: string; rows: number; defaultValue?: string | null; hint: string; error?: string; readOnly?: boolean }) {
+interface TextFieldProps {
+  label: string;
+  name: string;
+  rows: number;
+  defaultValue?: string | null;
+  hint?: ReactNode;
+  error?: string;
+  readOnly?: boolean;
+  maxLength?: number;
+}
+
+export function TextField({ label, name, rows, defaultValue, hint, error, readOnly, maxLength = 5000 }: TextFieldProps) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Textarea id={id} name={name} rows={rows} maxLength={5000} readOnly={readOnly} defaultValue={defaultValue ?? ""} aria-invalid={Boolean(error)} aria-describedby={`${id}-help`} />
-      <p id={`${id}-help`} className={error ? "text-xs font-medium text-destructive" : "text-xs text-muted-foreground"}>
-        {error ?? hint}
-      </p>
+      <Textarea id={id} name={name} rows={rows} maxLength={maxLength} readOnly={readOnly} defaultValue={defaultValue ?? ""} aria-invalid={Boolean(error)} aria-describedby={error || hint ? `${id}-help` : undefined} />
+      {(error || hint) && (
+        <p id={`${id}-help`} className={error ? "text-xs font-medium text-destructive" : "text-xs text-muted-foreground"}>
+          {error ?? hint}
+        </p>
+      )}
     </div>
   );
 }

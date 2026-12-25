@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { organizationRoleLabels, petStatuses, petStatusLabels } from "@wasiyuq/validation";
+import { ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { adoptionsQuery } from "../lib/adoptions";
 import { api, meQuery, queryKeys } from "../lib/api";
 import { visibleModules } from "../lib/navigation";
 import { organizationPetsQuery } from "../lib/pets";
@@ -50,6 +52,7 @@ export function HomePage() {
           </CardHeader>
           <CardContent className="grid gap-6">
             {detail?.permissions.includes("pets:view") && <PetFigures orgId={active.organizationId} />}
+            {detail?.permissions.includes("adoptions:update-status") && <PendingApplications orgId={active.organizationId} />}
             <div className="flex flex-wrap gap-2">
               {active.kind === "organization" ? (
                 <>
@@ -70,9 +73,14 @@ export function HomePage() {
                   </Button>
                 </>
               ) : (
-                <Button asChild>
-                  <Link to="/app/organizations">Crear o elegir organización</Link>
-                </Button>
+                <>
+                  <Button asChild>
+                    <Link to="/mascotas">Ver mascotas en adopción</Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link to="/app/organizations">Crear o elegir organización</Link>
+                  </Button>
+                </>
               )}
             </div>
             {active.kind === "organization" && upcoming.length > 0 && (
@@ -82,6 +90,24 @@ export function HomePage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** Only when there is something to do. */
+function PendingApplications({ orgId }: { orgId: string }) {
+  const { data } = useQuery(adoptionsQuery(orgId, { status: "pending" }));
+  const amount = data?.statusCounts.pending ?? 0;
+  if (amount === 0) return null;
+  return (
+    <Link
+      to="/app/organizations/$orgId/adoptions"
+      params={{ orgId }}
+      search={{ status: "pending" }}
+      className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-5 py-4 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {amount === 1 ? "1 solicitud de adopción por revisar" : `${amount} solicitudes de adopción por revisar`}
+      <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }
 

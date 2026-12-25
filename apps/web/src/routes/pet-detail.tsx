@@ -10,7 +10,9 @@ import { PetPhoto } from "../components/pets/pet-photo";
 import { PetStatusLabel } from "../components/pets/pet-status";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
+import { adoptionCheckQuery } from "../lib/adoptions";
 import { errorMessage } from "../lib/api";
+import { authClient } from "../lib/auth-client";
 import { formatAge, genderLabel, petFromCatalog, petTransitionName, placeOf, publicPetQuery } from "../lib/pets";
 
 const route = getRouteApi("/public/mascotas/$slug");
@@ -123,6 +125,7 @@ function Detail({ pet, partial }: { pet: PublicPet; partial: boolean }) {
             </Link>
           </p>
         )}
+        {pet.status === "available" && <ApplyAction pet={pet} />}
         <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-5 border-y py-6 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
           {facts.map(
             ([label, value]) =>
@@ -151,6 +154,30 @@ function Detail({ pet, partial }: { pet: PublicPet; partial: boolean }) {
   );
 }
 
+/** Visitors sign in on the way to the form; the server decides again when it is sent. */
+function ApplyAction({ pet }: { pet: PublicPet }) {
+  const { data: session } = authClient.useSession();
+  const { data: check } = useQuery({ ...adoptionCheckQuery(pet.id), enabled: Boolean(session?.user.emailVerified) });
+  if (check?.blocked === "own_team") return null;
+  return (
+    <div className="mt-6">
+      {check?.adoptionId ? (
+        <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
+          <Link to="/app/applications/$adoptionId" params={{ adoptionId: check.adoptionId }}>
+            Ver mi solicitud
+          </Link>
+        </Button>
+      ) : (
+        <Button asChild size="lg" className="w-full sm:w-auto">
+          <Link to="/mascotas/$slug/postular" params={{ slug: pet.slug }}>
+            Quiero adoptar
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mt-9">
     <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -168,7 +195,7 @@ function PublisherSection({ pet }: { pet: PublicPet }) {
       {(publisher.phone || publisher.website) && (
         <div className="mt-5 flex flex-wrap gap-2">
           {publisher.phone && (
-            <Button asChild variant={pet.status === "available" ? "default" : "outline"}>
+            <Button asChild variant="outline">
               <a href={`tel:${publisher.phone.replace(/[^\d+]/g, "")}`}>
                 <Phone aria-hidden /> Llamar
               </a>

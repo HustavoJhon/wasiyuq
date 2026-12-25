@@ -4,6 +4,7 @@ import { PageMessage } from "./components/page-message";
 import { PublicLayout } from "./components/public-layout";
 import { Button } from "./components/ui/button";
 import { errorMessage, isUnauthenticated, meQuery } from "./lib/api";
+import { parseAdoptionsSearch } from "./lib/adoptions";
 import { parseCatalogSearch, parseManagementSearch, publicPetQuery } from "./lib/pets";
 import { PetDetailPage } from "./routes/pet-detail";
 import { PetsCatalogPage } from "./routes/pets-catalog";
@@ -73,6 +74,13 @@ const petDetailRoute = createRoute({
   component: PetDetailPage,
 });
 
+const applyRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/mascotas/$slug/postular",
+  beforeLoad: ({ context, location }) => requireSession(context, location.href),
+  component: lazyRouteComponent(() => import("./routes/apply"), "ApplyPage"),
+});
+
 // Visitors only download the catalog. Everything below loads on demand, or as soon as a link to it is hovered.
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -119,6 +127,20 @@ const organizationPetsRoute = createRoute({
 });
 const newPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/new", component: lazyRouteComponent(() => import("./routes/pet-editor"), "NewPetPage") });
 const editPetRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/pets/$petId", component: lazyRouteComponent(() => import("./routes/pet-editor"), "EditPetPage") });
+const applicationsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/applications",
+  validateSearch: (s: Record<string, unknown>): { page?: number } => ({ page: parseAdoptionsSearch(s).page }),
+  component: lazyRouteComponent(() => import("./routes/my-applications"), "MyApplicationsPage"),
+});
+const applicationRoute = createRoute({ getParentRoute: () => appRoute, path: "/applications/$adoptionId", component: lazyRouteComponent(() => import("./routes/my-applications"), "MyApplicationPage") });
+const adoptionsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/organizations/$orgId/adoptions",
+  validateSearch: parseAdoptionsSearch,
+  component: lazyRouteComponent(() => import("./routes/organization-adoptions"), "OrganizationAdoptionsPage"),
+});
+const adoptionRoute = createRoute({ getParentRoute: () => appRoute, path: "/organizations/$orgId/adoptions/$adoptionId", component: lazyRouteComponent(() => import("./routes/organization-adoptions"), "OrganizationAdoptionPage") });
 const adminUsersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/users",
@@ -131,13 +153,13 @@ const adminUsersRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  publicRoute.addChildren([catalogRoute, petDetailRoute]),
+  publicRoute.addChildren([catalogRoute, petDetailRoute, applyRoute]),
   loginRoute,
   registerRoute,
   forgotRoute,
   resetRoute,
   invitationRoute,
-  appRoute.addChildren([homeRoute, profileRoute, organizationsRoute, organizationRoute, organizationPetsRoute, newPetRoute, editPetRoute, adminUsersRoute]),
+  appRoute.addChildren([homeRoute, profileRoute, organizationsRoute, organizationRoute, organizationPetsRoute, newPetRoute, editPetRoute, applicationsRoute, applicationRoute, adoptionsRoute, adoptionRoute, adminUsersRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {
