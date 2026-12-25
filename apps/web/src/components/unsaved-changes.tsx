@@ -4,16 +4,23 @@ import { ConfirmDialog } from "./confirm-dialog";
 
 /** Warns before leaving a page (link, back button, closing the tab) while it holds unsaved changes. */
 export function useUnsavedChanges() {
-  const [dirty, setState] = useState(false);
+  const [dirty, setState] = useState<ReadonlySet<string>>(new Set());
   /** Read by the blocker synchronously: saving clears it right before navigating away. */
-  const current = useRef(false);
-  const setDirty = (value: boolean) => {
-    current.current = value;
-    setState(value);
+  const current = useRef(dirty);
+  const update = (next: ReadonlySet<string>) => {
+    current.current = next;
+    setState(next);
+  };
+  /** Pages with several forms name each one. */
+  const setDirty = (value: boolean, form = "main") => {
+    const next = new Set(current.current);
+    if (value) next.add(form);
+    else next.delete(form);
+    update(next);
   };
   const blocker = useBlocker({
-    shouldBlockFn: ({ current: from, next }) => current.current && from.pathname !== next.pathname,
-    enableBeforeUnload: () => current.current,
+    shouldBlockFn: ({ current: from, next }) => current.current.size > 0 && from.pathname !== next.pathname,
+    enableBeforeUnload: () => current.current.size > 0,
     withResolver: true,
   });
   const dialog = (
@@ -27,5 +34,5 @@ export function useUnsavedChanges() {
       onCancel={() => blocker.reset?.()}
     />
   );
-  return { dirty, setDirty, dialog };
+  return { dirty: dirty.has("main"), setDirty, discard: () => update(new Set()), dialog };
 }

@@ -12,6 +12,12 @@ export interface DatabaseHandle {
   readonly db: Database;
   /** Underlying postgres.js client, for low-level queries and health checks. */
   readonly sql: Sql;
+  /**
+   * Connection reserved for health checks, outside the pool: a check must not wait behind slow queries, nor depend
+   * on opening a connection at that very moment. `resetProbe` discards it when it stops answering.
+   */
+  readonly probe: Sql;
+  resetProbe(): void;
   /** Close every pooled connection. Safe to call more than once. */
   close(timeoutSeconds?: number): Promise<void>;
   readonly closed: boolean;
@@ -22,13 +28,17 @@ export interface DatabaseHandle {
  * so creating a handle never fails because PostgreSQL is down; use `checkDatabaseHealth` for that.
  */
 export function createDatabase(config: DatabaseConfig): DatabaseHandle {
-  const sql = postgres(config.url, {
-    max: config.poolMax,
-    connect_timeout: config.connectTimeoutSeconds,
-    idle_timeout: 30,
-    onnotice: () => {},
-    connection: { application_name: `wasiyuq-${config.target}` },
-  });
+  const connect = (max: number, applicationName: string, idleTimeout?: number) =>
+    postgres(config.url, {
+      max,
+      connect_timeout: config.connectTimeoutSeconds,
+      idle_timeout: idleTimeout,
+      onnotice: () => {},
+      connection: { application_name: applicationName },
+    });
+  // Quiet periods are normal: closing connections too eagerly makes the next request pay for a new one.
+  const sql = connect(config.poolMax, `wasiyuq-${config.target}`, 600);
+  let probe = connect(1, `wasiyuq-${config.target}-health`);
   const db = drizzle(sql, { schema });
 
   let closed = false;
@@ -39,10 +49,19 @@ export function createDatabase(config: DatabaseConfig): DatabaseHandle {
     get closed() {
       return closed;
     },
+    get probe() {
+      return probe;
+    },
+    resetProbe() {
+      if (closed) return;
+      const stuck = probe;
+      probe = connect(1, `wasiyuq-${config.target}-health`);
+      stuck.end({ timeout: 0 }).catch(() => {});
+    },
     async close(timeoutSeconds = 5) {
       if (closed) return;
       closed = true;
-      await sql.end({ timeout: timeoutSeconds });
+      await Promise.all([sql.end({ timeout: timeoutSeconds }), probe.end({ timeout: timeoutSeconds })]);
     },
   };
 }

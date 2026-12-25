@@ -18,7 +18,7 @@ const messages: Record<string, string> = {
 export function authErrorMessage(error: { code?: string; status?: number; message?: string } | null | undefined): string {
   if (!error) return "Ocurrió un error inesperado";
   if (error.status === 429) return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";
-  if (error.code && messages[error.code]) return messages[error.code]!;
+  if (error.code && messages[error.code]) return messages[error.code];
   if (error.status === 403) return "No tienes acceso con esta cuenta";
   return "No se pudo completar la operación. Inténtalo de nuevo.";
 }

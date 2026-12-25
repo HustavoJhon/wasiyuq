@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { LogOut, MailWarning } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { api, errorMessage, meQuery, queryKeys } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { navigationFor } from "../lib/navigation";
@@ -151,6 +151,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <Toaster containerAriaLabel="Notificaciones" position="top-center" toastOptions={{ classNames: { toast: "!rounded-2xl !border-border !font-sans !shadow-lift", success: "[&_[data-icon]]:!text-success", error: "[&_[data-icon]]:!text-destructive" } }} />
     </div>
   );
 }

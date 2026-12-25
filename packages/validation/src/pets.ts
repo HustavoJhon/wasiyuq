@@ -52,10 +52,16 @@ const optionalText = (max: number) =>
 const wholeNumber = (max: number) =>
   z.number({ error: "Debe ser un número" }).int("Debe ser un número entero").min(0, "No puede ser negativo").max(max, `Máximo ${max}`).nullable().optional();
 
+export const isUuid = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+
 export const petSlugSchema = z
   .string()
   .max(100, "Máximo 100 caracteres")
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones");
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Usa minúsculas, números y guiones")
+  // A pet can also be opened by its id: a slug that looks like one could take over another pet's permanent link.
+  .refine((value) => !isUuid(value), "Usa una dirección que no parezca un identificador");
+/** What may follow `/mascotas/`: the current slug, a previous one or the permanent id. */
+export const petReferenceSchema = z.union([z.string().uuid(), petSlugSchema]);
 
 const petFields = {
   name: z.string().trim().min(1, "Escribe un nombre").max(255, "Máximo 255 caracteres"),
@@ -69,7 +75,8 @@ const petFields = {
   size: z.enum(petSizes, { error: "Elige un tamaño" }),
   color: optionalText(255),
   description: optionalText(5000),
-  medicalNotes: optionalText(5000),
+  /** Public. Internal notes are not part of a pet: see `petHealthNotesSchema`. */
+  healthSummary: optionalText(5000),
 };
 
 export const createPetRequestSchema = z.object({ ...petFields, status: z.enum(manualPetStatuses).default("available") }).strict();
@@ -82,6 +89,10 @@ export const updatePetRequestSchema = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, "Debe enviar al menos un campo");
 export type UpdatePetRequest = z.input<typeof updatePetRequestSchema>;
+
+/** Internal health notes: only members with `pets:view-health-notes` / `pets:update-health-notes`. */
+export const updatePetHealthNotesRequestSchema = z.object({ healthNotes: petFields.healthSummary.unwrap() }).strict();
+export const petHealthNotesSchema = z.object({ healthNotes: z.string().nullable() });
 
 export const changePetStatusRequestSchema = z.object({ status: z.enum(manualPetStatuses) }).strict();
 export const reorderPetImagesRequestSchema = z.object({ imageIds: z.array(z.string().uuid()).min(1).max(PET_MAX_IMAGES) }).strict();
@@ -98,7 +109,7 @@ const listQuery = (defaultPageSize: number) => ({
 
 export const publicPetsQuerySchema = z.object({ ...listQuery(12), size: filter(z.enum(petSizes)), gender: filter(z.enum(petGenders)) });
 export type PublicPetsQuery = z.input<typeof publicPetsQuerySchema>;
-export const organizationPetsQuerySchema = z.object({ ...listQuery(20), status: filter(z.enum(petStatuses)) });
+export const organizationPetsQuerySchema = z.object({ ...listQuery(20), status: filter(z.enum(petStatuses)), archived: filter(z.enum(["true", "false"]).transform((value) => value === "true")) });
 export type OrganizationPetsQuery = z.input<typeof organizationPetsQuerySchema>;
 
 /** Widths (px) in which photos can be requested with `?w=`. Anything else would let clients fill the storage. */
@@ -146,15 +157,29 @@ export const petPublisherSchema = z.object({
 export const publicPetSummarySchema = z.object({ ...petCore, cover: petImageSchema.nullable(), publisher: petPublisherSchema });
 export type PublicPetSummary = z.infer<typeof publicPetSummarySchema>;
 
+/** The full public page. A reserved pet never has one: see `reservedPetSchema`. */
 export const publicPetSchema = z.object({
   ...petCore,
+  status: z.enum(["available", "in_process", "adopted"]),
   color: z.string().nullable(),
   description: z.string().nullable(),
-  medicalNotes: z.string().nullable(),
+  healthSummary: z.string().nullable(),
   images: z.array(petImageSchema),
   publisher: petPublisherSchema.extend({ bio: z.string().nullable(), website: z.string().nullable(), phone: z.string().nullable() }),
 });
 export type PublicPet = z.infer<typeof publicPetSchema>;
+
+/**
+ * Everything the public may know about a reserved pet: enough to recognize it and its state. Strict, so a field added
+ * by mistake breaks the tests instead of being published.
+ */
+export const reservedPetSchema = z
+  .object({ slug: z.string(), name: z.string(), species: z.enum(petSpecies), status: z.literal("withheld"), cover: petImageSchema.nullable() })
+  .strict();
+export type ReservedPet = z.infer<typeof reservedPetSchema>;
+
+export const publicPetPageSchema = z.discriminatedUnion("status", [publicPetSchema, reservedPetSchema]);
+export type PublicPetPage = z.infer<typeof publicPetPageSchema>;
 
 /** The management view, only for members with `pets:view`. */
 export const petSchema = z.object({
@@ -162,8 +187,10 @@ export const petSchema = z.object({
   organizationId: z.string().uuid(),
   color: z.string().nullable(),
   description: z.string().nullable(),
-  medicalNotes: z.string().nullable(),
+  healthSummary: z.string().nullable(),
   images: z.array(petImageSchema),
+  /** Present while the pet is archived. Its `status` is then what it will have once restored. */
+  archive: z.object({ at: z.string(), by: z.string().nullable() }).nullable(),
   updatedAt: z.string(),
 });
 export type Pet = z.infer<typeof petSchema>;
@@ -187,6 +214,8 @@ export type PublicPetsResponse = z.infer<typeof publicPetsResponseSchema>;
 export const organizationPetsResponseSchema = z.object({
   pets: z.array(petSchema),
   pagination: paginationSchema,
+  /** Without archived pets, which are counted apart. */
   statusCounts: z.record(z.enum(petStatuses), z.number().int()),
+  archivedCount: z.number().int(),
 });
 export type OrganizationPetsResponse = z.infer<typeof organizationPetsResponseSchema>;

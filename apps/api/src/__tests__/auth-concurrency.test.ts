@@ -76,7 +76,7 @@ describe.skipIf(!testDb)("authentication under concurrency", () => {
 
     expect(latencies.length).toBeGreaterThan(5);
     const sorted = [...latencies].sort((a, b) => a - b);
-    const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+    const p95 = sorted[Math.floor(sorted.length * 0.95)];
     expect(p95).toBeLessThan(150);
   }, 30_000);
 });

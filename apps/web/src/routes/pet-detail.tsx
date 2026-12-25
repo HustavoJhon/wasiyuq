@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useLocation, useRouter } from "@tanstack/react-router";
 import { ApiClientError } from "@wasiyuq/api-client";
-import { petSizeLabels, petSpeciesLabels, type PetStatus, type PublicPet } from "@wasiyuq/validation";
+import { petSizeLabels, petSpeciesLabels, type PetStatus, type PublicPet, type ReservedPet } from "@wasiyuq/validation";
 import { ChevronLeft, Globe, MapPin, Phone } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { PageMessage } from "../components/page-message";
 import { PetGallery } from "../components/pets/pet-gallery";
+import { PetPhoto } from "../components/pets/pet-photo";
 import { PetStatusLabel } from "../components/pets/pet-status";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
@@ -13,10 +14,12 @@ import { errorMessage } from "../lib/api";
 import { formatAge, genderLabel, petFromCatalog, petTransitionName, placeOf, publicPetQuery } from "../lib/pets";
 
 const route = getRouteApi("/public/mascotas/$slug");
+const reservedSizes = [[null, "320px"]] as const;
 const columns = "mt-4 grid gap-8 sm:mt-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16";
 
 export function PetDetailPage() {
   const { slug } = route.useParams();
+  const navigate = route.useNavigate();
   const queryClient = useQueryClient();
   const { data: pet, error, isPlaceholderData, refetch } = useQuery({
     ...publicPetQuery(slug),
@@ -24,10 +27,18 @@ export function PetDetailPage() {
     placeholderData: () => petFromCatalog(queryClient, slug),
   });
 
+  // Opened inside the app with a previous name or the permanent id: show the current address, without a history entry.
+  const canonical = pet && !isPlaceholderData && pet.slug !== slug ? pet.slug : null;
+  useEffect(() => {
+    if (!canonical) return;
+    queryClient.setQueryData(publicPetQuery(canonical).queryKey, queryClient.getQueryData(publicPetQuery(slug).queryKey));
+    void navigate({ params: { slug: canonical }, state: true, replace: true });
+  }, [canonical, slug, navigate, queryClient]);
+
   return (
     <div className="container pt-4 sm:pt-8">
       <BackToCatalog />
-      {pet ? <Detail pet={pet} partial={isPlaceholderData} /> : error ? <Failure error={error} retry={refetch} /> : <Loading />}
+      {pet?.status === "withheld" ? <Reserved pet={pet} /> : pet ? <Detail pet={pet} partial={isPlaceholderData} /> : error ? <Failure error={error} retry={refetch} /> : <Loading />}
     </div>
   );
 }
@@ -56,8 +67,28 @@ function BackToCatalog() {
 const unavailable: Partial<Record<PetStatus, string>> = {
   in_process: "Alguien ya inició el proceso para adoptarle.",
   adopted: "Ya encontró un hogar.",
-  withheld: "Su publicación está en pausa por ahora.",
 };
+
+/** All the server tells about a reserved pet: what it is called, what it looks like and that it is not available. */
+function Reserved({ pet }: { pet: ReservedPet }) {
+  return (
+    <article className="mx-auto max-w-md pt-4 text-center sm:pt-8">
+      <title>{`${pet.name} · WASIYUQ`}</title>
+      <meta name="robots" content="noindex" />
+      <div className="mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-3xl">
+        <PetPhoto image={pet.cover} alt={pet.name} boxSizes={reservedSizes} priority />
+      </div>
+      <PetStatusLabel status={pet.status} className="mt-8" />
+      <h1 className="mt-2 break-words text-display">{pet.name}</h1>
+      <p className="mt-3 text-pretty leading-relaxed text-muted-foreground">Por ahora no está disponible para adopción. Si vuelve a publicarse, verás aquí toda su información.</p>
+      <Button asChild className="mt-8">
+        <Link to="/mascotas" search={{ species: pet.species }}>
+          Ver {petSpeciesLabels[pet.species].many.toLowerCase()} en adopción
+        </Link>
+      </Button>
+    </article>
+  );
+}
 
 function Detail({ pet, partial }: { pet: PublicPet; partial: boolean }) {
   const place = placeOf(pet.publisher);
@@ -111,7 +142,7 @@ function Detail({ pet, partial }: { pet: PublicPet; partial: boolean }) {
         ) : (
           <>
             {pet.description && <Section title={`Sobre ${pet.name}`}>{pet.description}</Section>}
-            <Section title="Salud">{pet.medicalNotes ?? <span className="text-muted-foreground">Quien publica todavía no registró información sanitaria.</span>}</Section>
+            <Section title="Salud">{pet.healthSummary ?? <span className="text-muted-foreground">Quien publica todavía no registró información sanitaria.</span>}</Section>
             <PublisherSection pet={pet} />
           </>
         )}

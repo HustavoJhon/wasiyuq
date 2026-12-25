@@ -105,3 +105,13 @@
 | ADM (mascotas) | CRUD global de administración | Pendiente de decisión |
 | DATA-03 | Subida de imágenes | Implementado para mascotas (disco local; almacenamiento de objetos pendiente) |
 | ADP-03 | Postular a adopción | No implementado (fase de Adopciones) |
+
+### Novedades de la Fase 4.2 (2026-12-25)
+
+| Funcionalidad | Estado 2.0 |
+|---|---|
+| Ficha mínima de mascotas reservadas | Implementado |
+| Resumen de salud público y notas internas con permisos | Implementado |
+| Archivar y restaurar mascotas | Implementado: filtro «Archivadas» en la gestión |
+| Eliminar mascotas | Bloqueado hasta que exista el módulo de Adopciones; la web no lo ofrece |
+| Enlaces permanentes con redirección | Implementado; en producción requiere la regla de `PRODUCTION_READINESS.md` |

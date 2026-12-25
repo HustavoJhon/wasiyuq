@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { users } from "./identity";
 import { organizations } from "./organizations";
 
 /**
@@ -16,7 +17,7 @@ export const pets = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
-    /** Public URL key. Unique across every organization, including deleted pets (legacy `withTrashed`). */
+    /** Current public URL key. Every slug a pet has had, this one included, stays reserved in `pet_slugs`. */
     slug: text("slug").notNull(),
     species: text("species").notNull(),
     breed: text("breed"),
@@ -27,6 +28,9 @@ export const pets = pgTable(
     size: text("size").notNull(),
     color: text("color"),
     description: text("description"),
+    /** Public: shown on the pet page. */
+    healthSummary: text("health_summary"),
+    /** INTERNAL health notes. Never selected for public reads; members need `pets:view-health-notes`. */
     medicalNotes: text("medical_notes"),
     status: text("status").notNull().default("available"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -34,6 +38,9 @@ export const pets = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    /** Withdrawn but recoverable. `archived_by` becomes null only if that account disappears. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    archivedBy: uuid("archived_by").references(() => users.id, { onDelete: "set null" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
@@ -45,11 +52,48 @@ export const pets = pgTable(
     check("pets_species_valid", sql`${table.species} in ('dog', 'cat', 'rabbit', 'bird', 'other')`),
     check("pets_gender_valid", sql`${table.gender} in ('male', 'female')`),
     check("pets_size_valid", sql`${table.size} in ('small', 'medium', 'large')`),
+    // Whatever a query forgets to filter, an archived pet is never available nor in the middle of an adoption.
+    check("pets_archived_status", sql`${table.archivedAt} is null or ${table.status} in ('withheld', 'adopted')`),
+    check("pets_archived_by_valid", sql`${table.archivedBy} is null or ${table.archivedAt} is not null`),
     check("pets_status_valid", sql`${table.status} in ('available', 'in_process', 'adopted', 'withheld')`),
     check(
       "pets_age_valid",
       sql`(${table.ageYears} is null and ${table.ageMonths} is null) or (${table.ageYears} is not null and ${table.ageMonths} is not null and ${table.ageYears} between 0 and 50 and ${table.ageMonths} between 0 and 11)`,
     ),
+  ],
+);
+
+/**
+ * Every slug ever given to a pet, so shared links survive a rename. The primary key guarantees that a slug belongs to
+ * one pet forever, even after that pet is archived or deleted. Rows are only ever added.
+ */
+export const petSlugs = pgTable(
+  "pet_slugs",
+  {
+    slug: text("slug").primaryKey(),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("pet_slugs_pet_idx").on(table.petId), check("pet_slugs_format", sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],
+);
+
+/** Who withdrew or recovered a pet, and when. Append-only; written in the same transaction as the change. */
+export const petEvents = pgTable(
+  "pet_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    action: text("action").notNull(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("pet_events_pet_idx").on(table.petId, table.createdAt),
+    check("pet_events_action_valid", sql`${table.action} in ('archived', 'restored', 'deleted')`),
   ],
 );
 

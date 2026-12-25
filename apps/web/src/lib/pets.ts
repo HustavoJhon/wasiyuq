@@ -31,13 +31,18 @@ export const organizationPetsQuery = (orgId: string, query: OrganizationPetsQuer
 export const petQuery = (orgId: string, petId: string) =>
   queryOptions({ queryKey: [...petKeys.organization(orgId), "detail", petId], queryFn: () => api.pet(orgId, petId), select: (data) => data.pet });
 
+/** Nested under the organization, so it is cleared with the rest of its data. Never kept once nobody is looking at it. */
+export const petHealthNotesQuery = (orgId: string, petId: string) =>
+  queryOptions({ queryKey: [...petKeys.organization(orgId), "health-notes", petId], queryFn: () => api.petHealthNotes(orgId, petId), select: (data) => data.healthNotes, gcTime: 0 });
+
 /** What the catalog already knows about a pet, to draw its page before the full record arrives. */
 export function petFromCatalog(queryClient: QueryClient, slug: string): { pet: PublicPet } | undefined {
   for (const [, page] of queryClient.getQueriesData<PublicPetsResponse>({ queryKey: [...petKeys.catalog, "list"] })) {
     const found = page?.pets.find((pet) => pet.slug === slug);
     if (!found) continue;
-    const { cover, publisher, ...core } = found;
-    return { pet: { ...core, images: cover ? [cover] : [], color: null, description: null, medicalNotes: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
+    const { cover, publisher, status, ...core } = found;
+    if (status === "withheld") continue;
+    return { pet: { ...core, status, images: cover ? [cover] : [], color: null, description: null, healthSummary: null, publisher: { ...publisher, bio: null, website: null, phone: null } } };
   }
   return undefined;
 }
@@ -79,6 +84,7 @@ declare module "@tanstack/react-router" {
   }
 }
 export interface ManagementSearch {
+  archived?: true;
   status?: PetStatus;
   search?: string;
   page?: number;
@@ -104,6 +110,7 @@ export const parseCatalogSearch = (s: Record<string, unknown>): CatalogSearch =>
   page: pageNumber(s.page),
 });
 export const parseManagementSearch = (s: Record<string, unknown>): ManagementSearch => ({
+  archived: s.archived === true || s.archived === "true" ? true : undefined,
   status: oneOf(petStatuses, s.status),
   search: text(s.search),
   page: pageNumber(s.page),

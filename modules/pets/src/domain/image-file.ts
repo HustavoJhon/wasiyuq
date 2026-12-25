@@ -176,7 +176,7 @@ function sanitizeWebp(bytes: Uint8Array): SanitizedImage | null {
     const end = Math.min(data + length + (length % 2), riffEnd);
     const chunk = Uint8Array.from(slice(bytes, at, end));
     if (type === "VP8X") {
-      chunk[8] = chunk[8]! & ~EXIF_AND_XMP_FLAGS;
+      chunk[8] = chunk[8] & ~EXIF_AND_XMP_FLAGS;
       const uint24 = (offset: number) => view.getUint16(offset, true) | (view.getUint8(offset + 2) << 16);
       size = { width: uint24(data + 4) + 1, height: uint24(data + 7) + 1 };
     } else if (type === "VP8 ") {

@@ -24,6 +24,11 @@
 | BR-PET-03 | Las mascotas pertenecen a un `team_id` y usan `slug` único (con soft delete considerado en generación). | `Pet` model/migration | Hecho |
 | BR-PET-04 | Al crear mascota vía servicio, si no se provee slug se genera desde el nombre. | `app/Services/PetService.php::create()` | Hecho |
 | BR-PET-05 | Búsqueda pública de mascotas admite filtros `species`, `size`, `gender`, `search`, orden y paginación. | `PetService::searchPublished()`, `PetRepository` (invocado), rutas/páginas públicas | Hecho (contrato de alto nivel) |
+| BR-PET-06 | De una mascota reservada el público solo ve nombre, especie, foto de portada y estado. | `PetService.getPublished`, decisión 1B | Decisión (2026-12-25) |
+| BR-PET-07 | La salud se divide en resumen público y notas internas; las notas exigen permisos propios. | `PetService.getHealthNotes`, decisión 2C | Decisión (2026-12-25) |
+| BR-PET-08 | No se elimina una mascota adoptada, con un proceso de adopción activo o cuyo estado no se pueda comprobar. | `assertCanDelete`, decisión 3B | Decisión (2026-12-25) |
+| BR-PET-09 | Una mascota se puede archivar y restaurar con `pets:delete`; se registra quién y cuándo. Archivada no es pública ni editable, y restaurada no se publica sola. | `PetService.archive/restore`, decisión 3B | Decisión (2026-12-25) |
+| BR-PET-10 | Las direcciones anteriores redirigen a la actual y nunca se asignan a otra mascota. | tabla `pet_slugs`, decisión 4C | Decisión (2026-12-25) |
 
 ## 3. Adopciones
 

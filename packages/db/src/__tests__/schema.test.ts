@@ -40,7 +40,7 @@ async function pgCode(promise: Promise<unknown>): Promise<string> {
     return "ok";
   } catch (error) {
     const cause = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
-    return (cause as { code?: string }).code ?? "unknown";
+    return (cause).code ?? "unknown";
   }
 }
 
@@ -58,14 +58,14 @@ describe.skipIf(!testConfig)("identity and organizations schema", () => {
       .insert(users)
       .values({ name: "Test", email: `${unique("user")}@example.test`, ...overrides })
       .returning();
-    return row!;
+    return row;
   };
   const newOrg = async (overrides: Partial<typeof organizations.$inferInsert> = {}) => {
     const [row] = await handle.db
       .insert(organizations)
       .values({ name: "Org", slug: unique("org"), ...overrides })
       .returning();
-    return row!;
+    return row;
   };
 
   test("users: email unique and lower-case, DNI format and uniqueness, enumerated roles/status", async () => {
@@ -158,7 +158,7 @@ describe.skipIf(!testConfig)("identity and organizations schema", () => {
     const sharedMembers = await handle.db.select().from(organizationMemberships).where(eq(organizationMemberships.organizationId, shared.id));
     expect(sharedMembers.map((m) => m.userId)).toEqual([other.id]);
     expect(await handle.db.select().from(organizations).where(eq(organizations.id, shared.id))).toHaveLength(1);
-    const [kept] = await handle.db.select().from(organizationInvitations).where(eq(organizationInvitations.id, invitation[0]!.id));
+    const [kept] = await handle.db.select().from(organizationInvitations).where(eq(organizationInvitations.id, invitation[0].id));
     expect(kept?.invitedBy).toBeNull();
   });
 });

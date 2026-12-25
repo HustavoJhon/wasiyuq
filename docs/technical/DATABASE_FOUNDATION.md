@@ -105,11 +105,10 @@ Las suites que requieren BD se omiten (no fallan) si `TEST_DATABASE_URL` no est�
 
 ## 8. Limitaciones conocidas
 
-- Migraciones aplicadas: `0000_identity_organizations` (Fase 3) y `0001_pets` (Fase 4). Sin tablas de adoptions ni follow-ups (fases posteriores).
+- Migraciones aplicadas: `0000_identity_organizations` (Fase 3), `0001_pets` (Fase 4) y `0002_pet_slugs`, `0003_pet_health_summary`, `0004_pet_archive` (Fase 4.2). Sin tablas de adoptions ni follow-ups (fases posteriores).
 - No hay configuración de producción: el destino `development` lee `DATABASE_URL`; las migraciones están bloqueadas con `NODE_ENV=production`. El despliegue requiere una decisión propia (gestión de secretos, TLS, rol de migración separado).
 - `wasiyuq_test` solo se crea automáticamente en volúmenes nuevos; volúmenes previos requieren `createdb` manual.
 - No hay migración de datos desde SQL Server/SQLite legacy ni traducción de stored procedures T-SQL.
-- `lint` sigue siendo un placeholder (`echo`) en los paquetes.
 
 ## 9. Actualización Fase 3 (2026-11-17)
 

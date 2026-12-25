@@ -116,7 +116,7 @@ function Viewer({ name, image, alt, onStep }: { name: string; image: PetImage; a
     else if (event.key === "ArrowLeft") onStep?.(-1);
   };
   const onTouchEnd = (event: TouchEvent) => {
-    const moved = event.changedTouches[0]!.clientX - (touchStart.current ?? event.changedTouches[0]!.clientX);
+    const moved = event.changedTouches[0].clientX - (touchStart.current ?? event.changedTouches[0].clientX);
     touchStart.current = null;
     if (Math.abs(moved) > 50) onStep?.(moved < 0 ? 1 : -1);
   };
@@ -127,7 +127,7 @@ function Viewer({ name, image, alt, onStep }: { name: string; image: PetImage; a
         aria-describedby={undefined}
         onKeyDown={onKeyDown}
         // Two fingers are a zoom, not a swipe.
-        onTouchStart={(event) => (touchStart.current = event.touches.length === 1 ? event.touches[0]!.clientX : null)}
+        onTouchStart={(event) => (touchStart.current = event.touches.length === 1 ? event.touches[0].clientX : null)}
         onTouchEnd={onTouchEnd}
         className="fixed inset-0 z-50 grid place-items-center p-3 focus:outline-none sm:p-10"
       >

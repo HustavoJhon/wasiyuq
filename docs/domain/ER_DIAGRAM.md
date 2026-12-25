@@ -257,18 +257,22 @@ Restricciones destacadas: `UNIQUE(organization_id, user_id)` en membresías; ín
 
 ### 2.1 Mascotas (Fase 4)
 
-Migración `packages/db/migrations/0001_pets.sql` (aditiva: dos tablas, sus claves e índices).
+Migraciones `0001_pets` (Fase 4) y `0002_pet_slugs`, `0003_pet_health_summary` y `0004_pet_archive` (Fase 4.2) de `packages/db/migrations/`. Todas aditivas y sin borrados en cascada.
 
 ```mermaid
 erDiagram
   organizations ||--o{ pets : "organization_id (restrict)"
   pets ||--o{ pet_images : "pet_id (restrict)"
+  pets ||--|{ pet_slugs : "pet_id (restrict)"
+  pets ||--o{ pet_events : "pet_id (restrict)"
+  users |o--o{ pets : "archived_by (set null)"
+  users |o--o{ pet_events : "actor_id (set null)"
 
   pets {
     uuid id PK
     uuid organization_id FK
     text name
-    text slug UK "global, incluye eliminadas"
+    text slug UK "la actual"
     text species "dog|cat|rabbit|bird|other"
     text breed "nullable"
     int age_years "nullable, 0-50"
@@ -277,9 +281,24 @@ erDiagram
     text size "small|medium|large"
     text color "nullable"
     text description "nullable"
-    text medical_notes "nullable"
+    text health_summary "nullable, público"
+    text medical_notes "nullable, INTERNO"
     text status "available|in_process|adopted|withheld"
+    timestamptz archived_at "nullable"
+    uuid archived_by FK "nullable"
     timestamptz deleted_at "borrado lógico"
+  }
+  pet_slugs {
+    text slug PK "todas las usadas, incluida la actual"
+    uuid pet_id FK
+    timestamptz created_at
+  }
+  pet_events {
+    uuid id PK
+    uuid pet_id FK
+    text action "archived|restored|deleted"
+    uuid actor_id FK "nullable"
+    timestamptz created_at
   }
   pet_images {
     uuid id PK

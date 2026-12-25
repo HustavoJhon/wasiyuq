@@ -17,7 +17,7 @@ async function createOrganization(page: Page, name: string): Promise<string> {
   await page.getByRole("link", { name: "Mascotas", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Mascotas", exact: true })).toBeVisible();
   await expect(page.getByText(name).last()).toBeVisible();
-  return new URL(page.url()).pathname.split("/")[3]!;
+  return new URL(page.url()).pathname.split("/")[3];
 }
 
 async function createPet(page: Page, name: string, photos: string[] = []) {
@@ -35,7 +35,7 @@ async function createPet(page: Page, name: string, photos: string[] = []) {
 
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
-test("a shelter publishes a pet with photos, edits it, pauses it and deletes it", async ({ browser }) => {
+test("a shelter publishes a pet with photos, edits it, pauses it and archives it", async ({ browser }) => {
   const shelter = await verifiedUser(browser, "Rosa");
   const visitor = await newClient(browser);
   const page = shelter.page;
@@ -91,16 +91,106 @@ test("a shelter publishes a pet with photos, edits it, pauses it and deletes it"
   await expect(visitor.page.getByText("Nadie coincide con esa búsqueda")).toBeVisible();
   await visitor.page.goto(petUrl);
   await expect(visitor.page.getByText("Reservado")).toBeVisible();
+  // Only what identifies it: no shelter, no story, one photo.
+  await expect(visitor.page.getByRole("heading", { name: pet })).toBeVisible();
+  await expect(visitor.page.getByText(organization)).toHaveCount(0);
+  await expect(visitor.page.getByText("Le encanta la nieve.")).toHaveCount(0);
+  await expect(visitor.page.getByRole("img", { name: pet })).toHaveCount(1);
+  await expectAccessible(visitor.page, "reserved pet");
 
-  // Delete, with confirmation.
-  await page.getByRole("button", { name: "Eliminar mascota" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
-  await expect(page.getByText("Aún no hay mascotas")).toBeVisible();
+  // Archive, with confirmation: gone for the public, kept for the team.
+  await page.getByRole("button", { name: "Archivar mascota" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Archivar" }).click();
+  await expect(page.getByText("Todas están archivadas.")).toBeVisible();
   await visitor.page.reload();
   await expect(visitor.page.getByRole("heading", { name: "Esta mascota ya no está publicada" })).toBeVisible();
 
+  await page.getByRole("button", { name: /^Archivadas/ }).click();
+  await page.getByRole("link", { name: pet }).click();
+  await expect(page.getByText("Rosa la archivó")).toBeVisible();
+  await expectAccessible(page, "archived pet");
+  await page.getByRole("button", { name: "Restaurar" }).click();
+  await expect(page.getByLabel("Descripción")).toHaveValue("Le encanta la nieve.");
+  // It comes back reserved, not published.
+  await expect(page.getByRole("button", { name: "Publicar" })).toBeVisible();
+  await visitor.page.reload();
+  await expect(visitor.page.getByText("Reservado")).toBeVisible();
+
   await shelter.context.close();
   await visitor.context.close();
+});
+
+test("internal health notes stay with the team while the summary is public", async ({ browser }) => {
+  const { page, context } = await verifiedUser(browser, "Julia");
+  await createOrganization(page, unique("Refugio Salud"));
+  const pet = unique("Salvia");
+  await createPet(page, pet);
+  await page.getByRole("link", { name: pet }).click();
+  await page.getByLabel("Resumen de salud").fill("Vacunada y esterilizada.");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+  const notes = page.getByLabel("Observaciones, evaluaciones y cuidados");
+  await notes.fill("Cojera por evaluar.");
+  // They count as unsaved work too.
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Seguir editando" }).click();
+  await page.getByRole("button", { name: "Guardar notas" }).click();
+  await expect(page.getByText("Notas internas guardadas")).toBeVisible();
+  await page.reload();
+  await expect(notes).toHaveValue("Cojera por evaluar.");
+
+  // Everything the browser receives while visiting the public pages.
+  const visitor = await newClient(browser);
+  const received: Promise<string>[] = [];
+  visitor.page.on("response", (response) => {
+    if (response.url().includes("/api/")) received.push(response.text().catch(() => ""));
+  });
+  await visitor.page.goto(`/mascotas?search=${encodeURIComponent(pet)}`);
+  await visitor.page.getByRole("link", { name: pet }).click();
+  await expect(visitor.page.getByText("Vacunada y esterilizada.")).toBeVisible();
+  await visitor.page.waitForLoadState("networkidle");
+  const bodies = (await Promise.all(received)).join();
+  expect(bodies).toContain("Vacunada y esterilizada.");
+  expect(bodies).not.toContain("Cojera");
+  await visitor.context.close();
+  await context.close();
+});
+
+test("shared links follow a pet through its renames with a real redirect", async ({ browser }) => {
+  const { page, context } = await verifiedUser(browser, "Tania");
+  await createOrganization(page, unique("Refugio Enlaces"));
+  const first = unique("Uno");
+  await createPet(page, first);
+  await page.getByRole("link", { name: first }).click();
+  await expect(page.getByRole("heading", { name: first })).toBeVisible();
+  const petId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const slugOf = (name: string) => `/mascotas/${name.toLowerCase().replace(" ", "-")}`;
+  const names = [first, unique("Dos"), unique("Tres")];
+  for (const name of names.slice(1)) {
+    await page.getByLabel("Nombre", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  const current = slugOf(names[2]);
+  for (const old of [slugOf(names[0]), slugOf(names[1]), `/mascotas/${petId}`]) {
+    const response = await page.request.get(`${old}?ref=qr`, { maxRedirects: 0 });
+    expect([response.status(), response.headers().location]).toEqual([301, `${current}?ref=qr`]);
+  }
+  expect((await page.request.get(current, { maxRedirects: 0 })).status()).toBe(200);
+
+  // Back to the first name: a browser that already followed the old redirect must not loop.
+  await page.goto(slugOf(names[0]));
+  await expect(page).toHaveURL(new RegExp(`${current}$`));
+  await page.goto(`/app/organizations/${await page.evaluate(() => fetch("/api/v1/me").then((r) => r.json()).then((me) => me.activeOrganizationId as string))}/pets/${petId}`);
+  await page.getByLabel("Nombre", { exact: true }).fill(first);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("heading", { name: first })).toBeVisible();
+  for (const link of [current, slugOf(first)]) {
+    await page.goto(link);
+    await expect(page).toHaveURL(new RegExp(`${slugOf(first)}$`));
+    await expect(page.getByRole("heading", { name: first })).toBeVisible();
+  }
+  await context.close();
 });
 
 test("an organization cannot open or change another organization's pets", async ({ browser }) => {

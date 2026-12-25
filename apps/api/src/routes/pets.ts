@@ -4,11 +4,13 @@ import {
   createPetRequestSchema,
   organizationPetsQuerySchema,
   reorderPetImagesRequestSchema,
+  updatePetHealthNotesRequestSchema,
   updatePetRequestSchema,
 } from "@wasiyuq/validation";
 import type { ApiServices, AppEnv } from "../http/context";
 import { toPagination, toPet, toPetImage } from "../http/mappers";
 import { currentAuth } from "../http/middleware";
+import { sendPetImage } from "../http/pet-image";
 import { parseBody, parseQuery, uuidParam } from "../http/validation";
 
 /** Pet management, mounted at /organizations/:orgId/pets. PetService authorizes every call in that organization. */
@@ -19,8 +21,8 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
   app.get("/", async (c) => {
     const orgId = uuidParam(c, "orgId");
     const query = parseQuery(c, organizationPetsQuerySchema);
-    const result = await pets.list(currentAuth(c).user.id, orgId, query);
-    return c.json({ pets: result.pets.map(toPet), pagination: toPagination(query, result.total), statusCounts: result.statusCounts });
+    const { pets: found, total, ...counts } = await pets.list(currentAuth(c).user.id, orgId, query);
+    return c.json({ pets: found.map(toPet), pagination: toPagination(query, total), ...counts });
   });
 
   app.post("/", async (c) => {
@@ -44,6 +46,24 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
     return c.body(null, 204);
   });
 
+  app.post("/:petId/archive", async (c) =>
+    c.json({ pet: toPet(await pets.archive(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"))) }),
+  );
+
+  app.post("/:petId/restore", async (c) =>
+    c.json({ pet: toPet(await pets.restore(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId"))) }),
+  );
+
+  app.get("/:petId/health-notes", async (c) =>
+    c.json({ healthNotes: await pets.getHealthNotes(currentAuth(c).user.id, uuidParam(c, "orgId"), uuidParam(c, "petId")) }),
+  );
+
+  app.put("/:petId/health-notes", async (c) => {
+    const [orgId, petId] = [uuidParam(c, "orgId"), uuidParam(c, "petId")];
+    const { healthNotes } = await parseBody(c, updatePetHealthNotesRequestSchema);
+    return c.json({ healthNotes: await pets.updateHealthNotes(currentAuth(c).user.id, orgId, petId, healthNotes) });
+  });
+
   app.put("/:petId/status", async (c) => {
     const [orgId, petId] = [uuidParam(c, "orgId"), uuidParam(c, "petId")];
     const { status } = await parseBody(c, changePetStatusRequestSchema);
@@ -54,7 +74,13 @@ export function petRoutes(services: Pick<ApiServices, "pets">) {
   app.post("/:petId/images", async (c) => {
     const [orgId, petId] = [uuidParam(c, "orgId"), uuidParam(c, "petId")];
     const file = new Uint8Array(await c.req.arrayBuffer());
-    return c.json({ image: toPetImage(await pets.addImage(currentAuth(c).user.id, orgId, petId, file)) }, 201);
+    const image = await pets.addImage(currentAuth(c).user.id, orgId, petId, file);
+    return c.json({ image: toPetImage({ id: petId, organizationId: orgId }, image) }, 201);
+  });
+
+  app.get("/:petId/images/:imageId", (c) => {
+    const [orgId, petId, imageId] = [uuidParam(c, "orgId"), uuidParam(c, "petId"), uuidParam(c, "imageId")];
+    return sendPetImage(c, pets, "private", () => pets.getImage(currentAuth(c).user.id, orgId, petId, imageId));
   });
 
   app.put("/:petId/images/order", async (c) => {

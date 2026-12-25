@@ -42,7 +42,8 @@ Las migraciones siguen bloqueadas con `NODE_ENV=production` (`packages/db/src/sa
 |---|---|
 | Logs | JSON en una línea por evento (`stdout`; `warn`/`error` a `stderr`), con `requestId`, método, ruta redactada, estado y duración. Sin secretos, tokens, emails de Better Auth ni contenido de correos |
 | Liveness | `GET /health`: no toca la BD |
-| Readiness | `GET /ready`: 200 si PostgreSQL responde y la base es la esperada; 503 si no, o durante el apagado. No expone el estado del correo (ver `EMAIL_DELIVERY.md` §3) |
+| Readiness | `GET /ready`: 200 si PostgreSQL responde y la base es la esperada; 503 si no, o durante el apagado. No expone el estado del correo (ver `EMAIL_DELIVERY.md` §3). Usa una conexión propia, así que un pool ocupado no da un 503 falso; con límite de 2 s. Tras una caída de PostgreSQL se recupera sola, sin reiniciar la API |
+| Direcciones de mascotas | El servidor web debe responder un 301 real para `/mascotas/{referencia}` antiguas: preguntar a `GET /api/v1/public/pets/{referencia}` sin seguir la redirección y, si contesta 301, redirigir a `/mascotas/{última parte de Location}` conservando la consulta, con `Cache-Control: no-cache`. Si la API no contesta, servir la página. En desarrollo y `vite preview` lo hace `apps/web/server/pet-redirects.ts`; sin la regla, la web corrige la dirección en el navegador, pero los buscadores no ven un 301 |
 | Salud del correo | `GET /api/v1/admin/email-health` (administradores de plataforma) |
 | Apagado (`SIGTERM`/`SIGINT`) | Readiness pasa a `SHUTTING_DOWN`, deja de aceptar conexiones, termina las peticiones en curso, espera hasta 10 s a los correos pendientes y cierra el pool de BD |
 | Errores no controlados | Rechazos de promesas sin manejar: se registran (solo el tipo). Excepciones no capturadas: se registran y el proceso sale con 1 para que el orquestador lo reinicie |
@@ -62,4 +63,5 @@ No se añadió un stack de observabilidad (métricas, trazas): los logs estructu
 | 6 | Avisos de dependencias de herramientas (no de runtime de API/web): ver `SECURITY_DECISIONS.md` | Mantenimiento |
 | 7 | Decisiones de negocio de Fase 3: transferir la propiedad, abandonar una organización, regenerar el slug al renombrar, alcance del administrador de plataforma | Negocio |
 | 8 | Fotos en disco local: válido con **una** instancia y un volumen persistente; elegir almacenamiento de objetos antes de escalar (ADR-015) | Infraestructura |
-| 9 | Decisiones de negocio de mascotas: `DOMAIN_MODEL.md` §8 | Negocio |
+| 9 | Plazo de conservación de mascotas archivadas y eliminadas, y demás preguntas abiertas de `PET_POLICY_DECISIONS.md` | Negocio |
+| 10 | Redirecciones 301 de mascotas en el servidor web (§3) | Infraestructura |

@@ -10,23 +10,23 @@ import { isReservedSlug, nextAvailableSlug, slugify } from "../domain/slug";
 const legacy: Record<string, string[]> = {
   admin: [
     "team:update", "team:delete", "member:add", "member:update", "member:remove", "invitation:create", "invitation:cancel",
-    "pets:view", "pets:create", "pets:update", "pets:delete", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
+    "pets:view", "pets:create", "pets:update", "pets:delete", "pets:view-health-notes", "pets:update-health-notes", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
     "follow-ups:view", "follow-ups:create", "follow-ups:update", "blog:view", "blog:create", "blog:update", "blog:delete",
     "events:view", "events:create", "events:update", "events:delete", "announcements:view", "announcements:create",
     "announcements:update", "announcements:delete", "reports:view", "data:export",
   ],
   organization_manager: [
     "team:update", "member:add", "member:update", "member:remove", "invitation:create", "invitation:cancel",
-    "pets:view", "pets:create", "pets:update", "pets:delete", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
+    "pets:view", "pets:create", "pets:update", "pets:delete", "pets:view-health-notes", "pets:update-health-notes", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
     "follow-ups:view", "follow-ups:create", "follow-ups:update", "reports:view",
   ],
-  pet_manager: ["pets:view", "pets:create", "pets:update", "pets:delete", "adoptions:view"],
+  pet_manager: ["pets:view", "pets:create", "pets:update", "pets:delete", "pets:view-health-notes", "pets:update-health-notes", "adoptions:view"],
   blog_editor: [
     "blog:view", "blog:create", "blog:update", "blog:delete", "events:view", "events:create", "events:update", "events:delete",
     "announcements:view", "announcements:create", "announcements:update", "announcements:delete",
   ],
   adoptions_coordinator: [
-    "pets:view", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
+    "pets:view", "pets:view-health-notes", "adoptions:view", "adoptions:update-status", "adoptions:generate-docs",
     "follow-ups:view", "follow-ups:create", "follow-ups:update", "reports:view",
   ],
   member: ["pets:view", "adoptions:view", "blog:view", "events:view"],

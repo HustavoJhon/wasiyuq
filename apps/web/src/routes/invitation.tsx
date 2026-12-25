@@ -13,7 +13,7 @@ const statusMessage = {
 } as const;
 
 export function InvitationPage() {
-  const { token } = useParams({ strict: false }) as { token: string };
+  const { token } = useParams({ from: "/invitations/$token" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const preview = useQuery({ queryKey: queryKeys.invitation(token), queryFn: () => api.previewInvitation(token), retry: false });

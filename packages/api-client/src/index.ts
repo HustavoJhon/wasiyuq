@@ -13,9 +13,10 @@ import {
   organizationRoleSchema,
   organizationPetsResponseSchema,
   organizationSchema,
+  petHealthNotesSchema,
   petImageSchema,
   petSchema,
-  publicPetSchema,
+  publicPetPageSchema,
   publicPetsResponseSchema,
   sessionSummarySchema,
   type AccountStatus,
@@ -85,7 +86,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
         credentials: "same-origin",
         // Files are sent as they are; everything else is JSON.
         headers: body === undefined ? undefined : { "content-type": body instanceof Blob ? body.type || "application/octet-stream" : "application/json" },
-        body: body === undefined || body instanceof Blob ? (body as Blob | undefined) : JSON.stringify(body),
+        body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
       });
     } catch {
       throw new ApiClientError(0, "INTERNAL_ERROR", "No se pudo conectar con el servidor");
@@ -137,12 +138,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
       call("POST", `${v1}/invitations/${encodeURIComponent(token)}/accept`, z.object({ organizationId: z.string() }), {}),
 
     publicPets: (query: PublicPetsQuery = {}) => call("GET", `${v1}/public/pets${queryString(query)}`, publicPetsResponseSchema),
-    publicPet: (slug: string) => call("GET", `${v1}/public/pets/${encodeURIComponent(slug)}`, z.object({ pet: publicPetSchema })),
+    publicPet: (slug: string) => call("GET", `${v1}/public/pets/${encodeURIComponent(slug)}`, z.object({ pet: publicPetPageSchema })),
 
     pets: (orgId: string, query: OrganizationPetsQuery = {}) => call("GET", `${petsOf(orgId)}${queryString(query)}`, organizationPetsResponseSchema),
     pet: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}`, petResponse),
     createPet: (orgId: string, input: CreatePetRequest) => call("POST", petsOf(orgId), petResponse, input),
     updatePet: (orgId: string, petId: string, changes: UpdatePetRequest) => call("PATCH", `${petsOf(orgId)}/${petId}`, petResponse, changes),
+    archivePet: (orgId: string, petId: string) => call("POST", `${petsOf(orgId)}/${petId}/archive`, petResponse),
+    restorePet: (orgId: string, petId: string) => call("POST", `${petsOf(orgId)}/${petId}/restore`, petResponse),
+    petHealthNotes: (orgId: string, petId: string) => call("GET", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema),
+    updatePetHealthNotes: (orgId: string, petId: string, healthNotes: string | null) =>
+      call("PUT", `${petsOf(orgId)}/${petId}/health-notes`, petHealthNotesSchema, { healthNotes }),
     changePetStatus: (orgId: string, petId: string, status: ManualPetStatus) => call("PUT", `${petsOf(orgId)}/${petId}/status`, petResponse, { status }),
     deletePet: (orgId: string, petId: string) => call("DELETE", `${petsOf(orgId)}/${petId}`, null),
     addPetImage: (orgId: string, petId: string, file: Blob) => call("POST", `${petsOf(orgId)}/${petId}/images`, z.object({ image: petImageSchema }), file),

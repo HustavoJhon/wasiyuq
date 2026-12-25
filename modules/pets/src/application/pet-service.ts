@@ -1,11 +1,12 @@
 import { nextAvailableSlug, slugify } from "@wasiyuq/core";
-import { PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type OrganizationPermission, type PetImageType, type PetImageWidth } from "@wasiyuq/validation";
+import { isUuid, PET_IMAGE_MAX_BYTES, petImageWidths, type ManualPetStatus, type OrganizationPermission, type PetImageType, type PetImageWidth } from "@wasiyuq/validation";
 import { conflict, imageNotFound, PetError, petNotFound } from "../domain/errors";
 import { sanitizeImage } from "../domain/image-file";
 import { assertCanAddImage, assertSameImages, normalizeAge, type Pet, type PetImage, type PetProfile } from "../domain/pet";
-import { assertTransition } from "../domain/status";
+import { assertCanArchive, assertCanDelete, assertTransition, statusOnArchive } from "../domain/status";
 import {
   SlugTakenError,
+  type AdoptionProcesses,
   type CatalogFilters,
   type OrganizationPetFilters,
   type PetAuthorizer,
@@ -13,11 +14,13 @@ import {
   type PetImageResizer,
   type PetImageStorage,
   type PetRepository,
+  type PublicPet,
   type PublishedPet,
+  type ReservedPet,
 } from "./ports";
 
 type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-export type PetInput = Optional<PetProfile, "breed" | "ageYears" | "ageMonths" | "gender" | "color" | "description" | "medicalNotes"> & {
+export type PetInput = Optional<PetProfile, "breed" | "ageYears" | "ageMonths" | "gender" | "color" | "description" | "healthSummary"> & {
   slug?: string;
 };
 
@@ -33,6 +36,7 @@ export class PetService {
     private readonly storage: PetImageStorage,
     private readonly resizer: PetImageResizer,
     private readonly authorizer: PetAuthorizer,
+    private readonly adoptions: AdoptionProcesses,
     /** Harmless problems that should still be noticed (a leftover file, a photo that cannot be resized). */
     private readonly onWarning: (message: string, error: unknown) => void = () => {},
   ) {}
@@ -44,17 +48,26 @@ export class PetService {
     return { pets: result.pets.map(withSafePublisher), total: result.total, speciesCounts };
   }
 
-  /** Any non-deleted pet can be opened by its link, whatever its status (legacy `Public\PetController::show`). */
-  async getPublished(slug: string): Promise<PublishedPet> {
-    const pet = await this.repo.findPublished(slug);
+  /**
+   * Any non-deleted pet can be opened by its link, but a reserved one only shows what identifies it (decision 1B). Links
+   * use the current slug, a previous one or the permanent id: compare `slug` with the reference to know if it is canonical.
+   */
+  async getPublished(reference: string): Promise<PublicPet | ReservedPet> {
+    const pet = await this.repo.findPublished(reference);
     if (!pet) throw petNotFound();
-    return withSafePublisher(pet);
+    if (pet.status === "withheld") return { slug: pet.slug, name: pet.name, species: pet.species, status: pet.status, cover: pet.images[0] ?? null };
+    return { ...withSafePublisher(pet), status: pet.status };
+  }
+
+  /** The photo, if anyone may see it now. Its bytes are read apart, so a cached copy can be confirmed without them. */
+  async getPublishedImage(imageId: string): Promise<PetImage> {
+    const image = await this.repo.findPublishedImage(imageId);
+    if (!image) throw imageNotFound();
+    return image;
   }
 
   /** The photo as stored, or a smaller WebP copy when `width` is given and the photo is wider. */
-  async readImage(imageId: string, width?: PetImageWidth): Promise<{ contentType: PetImageType; bytes: Uint8Array }> {
-    const image = await this.repo.findPublishedImage(imageId);
-    if (!image) throw imageNotFound();
+  async readImage(image: PetImage, width?: PetImageWidth): Promise<{ contentType: PetImageType; bytes: Uint8Array }> {
     const small = width && width < image.width ? await this.resized(image.storageKey, width) : null;
     if (small) return { contentType: "image/webp", bytes: small };
     const bytes = await this.storage.get(image.storageKey);
@@ -66,12 +79,24 @@ export class PetService {
 
   async list(userId: string, organizationId: string, filters: OrganizationPetFilters) {
     await this.authorizer.authorize(userId, organizationId, "pets:view");
-    const [result, statusCounts] = await Promise.all([this.repo.list(organizationId, filters), this.repo.countByStatus(organizationId)]);
-    return { ...result, statusCounts };
+    const [result, statusCounts, archivedCount] = await Promise.all([
+      this.repo.list(organizationId, filters),
+      this.repo.countByStatus(organizationId),
+      this.repo.countArchived(organizationId),
+    ]);
+    return { ...result, statusCounts, archivedCount };
   }
 
   async get(userId: string, organizationId: string, petId: string): Promise<Pet> {
     return this.requirePet(userId, organizationId, petId, "pets:view");
+  }
+
+  /** Members see every photo, whatever the public may see. */
+  async getImage(userId: string, organizationId: string, petId: string, imageId: string): Promise<PetImage> {
+    await this.authorizer.authorize(userId, organizationId, "pets:view");
+    const image = await this.repo.findImage(organizationId, petId, imageId);
+    if (!image) throw imageNotFound();
+    return image;
   }
 
   async create(userId: string, organizationId: string, input: PetInput & { status: ManualPetStatus }): Promise<Pet> {
@@ -89,14 +114,14 @@ export class PetService {
         gender: profile.gender ?? null,
         color: profile.color ?? null,
         description: profile.description ?? null,
-        medicalNotes: profile.medicalNotes ?? null,
+        healthSummary: profile.healthSummary ?? null,
         ...normalizeAge(profile.ageYears, profile.ageMonths),
       }),
     );
   }
 
   async update(userId: string, organizationId: string, petId: string, input: Partial<PetInput>): Promise<Pet> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const { slug: requestedSlug, ...rest } = input;
     const changes: PetChanges = { ...rest };
     if (input.ageYears !== undefined || input.ageMonths !== undefined) {
@@ -116,26 +141,56 @@ export class PetService {
     // Legacy behaviour: renaming regenerates the slug unless one is given.
     const renamed = input.name !== undefined && input.name !== pet.name;
     if (requestedSlug === pet.slug || (requestedSlug === undefined && !renamed)) return save(pet.slug);
-    return this.withSlug(input.name ?? pet.name, requestedSlug, save, pet.slug);
+    return this.withSlug(input.name ?? pet.name, requestedSlug, save, petId);
+  }
+
+  /** Internal observations of the team. They are not part of `Pet`, so no other operation can reveal them. */
+  async getHealthNotes(userId: string, organizationId: string, petId: string): Promise<string | null> {
+    await this.authorizer.authorize(userId, organizationId, "pets:view-health-notes");
+    const found = await this.repo.findHealthNotes(organizationId, petId);
+    if (!found) throw petNotFound();
+    return found.notes;
+  }
+
+  async updateHealthNotes(userId: string, organizationId: string, petId: string, notes: string | null): Promise<string | null> {
+    await this.requireActivePet(userId, organizationId, petId, "pets:update-health-notes");
+    if (!(await this.repo.updateHealthNotes(organizationId, petId, notes))) throw petNotFound();
+    return notes;
   }
 
   /** Pause (`withheld`) or resume (`available`) the publication. Adoption statuses are not reachable from here. */
   async changeStatus(userId: string, organizationId: string, petId: string, to: ManualPetStatus): Promise<Pet> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     if (pet.status === to) return pet;
     assertTransition(pet.status, to, "manual");
     if (!(await this.repo.changeStatus(organizationId, petId, pet.status, to))) throw statusChanged();
     return this.reload(organizationId, petId);
   }
 
-  /** Soft delete: the row, its slug and its images are kept. */
+  /** Withdraw a pet without losing anything. Whoever may delete pets may archive and restore them. */
+  async archive(userId: string, organizationId: string, petId: string): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    if (pet.archive) return pet;
+    assertCanArchive(pet.status, await this.adoptions.activityOf(petId));
+    if (!(await this.repo.archive(organizationId, petId, userId, pet.status, statusOnArchive(pet.status)))) throw statusChanged();
+    return this.reload(organizationId, petId);
+  }
+
+  async restore(userId: string, organizationId: string, petId: string): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    if (pet.archive) await this.repo.restore(organizationId, petId, userId);
+    return this.reload(organizationId, petId);
+  }
+
+  /** Soft delete: the row, its slugs, its images and its history are kept, but nobody can recover it from the application. */
   async remove(userId: string, organizationId: string, petId: string): Promise<void> {
-    await this.authorizer.authorize(userId, organizationId, "pets:delete");
-    if (!(await this.repo.softDelete(organizationId, petId))) throw petNotFound();
+    const pet = await this.requirePet(userId, organizationId, petId, "pets:delete");
+    assertCanDelete(pet.status, await this.adoptions.activityOf(petId));
+    if (!(await this.repo.softDelete(organizationId, petId, userId, pet.status))) throw statusChanged();
   }
 
   async addImage(userId: string, organizationId: string, petId: string, file: Uint8Array): Promise<PetImage> {
-    const pet = await this.requirePet(userId, organizationId, petId, "pets:update");
+    const pet = await this.requireActivePet(userId, organizationId, petId, "pets:update");
     assertCanAddImage(pet.images.length);
     if (file.byteLength > PET_IMAGE_MAX_BYTES) throw new PetError("PAYLOAD_TOO_LARGE", "La foto supera los 5 MB", "image_too_large");
     const image = sanitizeImage(file);
@@ -160,14 +215,14 @@ export class PetService {
   }
 
   async removeImage(userId: string, organizationId: string, petId: string, imageId: string): Promise<void> {
-    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const storageKey = await this.repo.removeImage(organizationId, petId, imageId);
     if (!storageKey) throw imageNotFound();
     await this.discardFile(storageKey);
   }
 
   async reorderImages(userId: string, organizationId: string, petId: string, imageIds: string[]): Promise<Pet> {
-    await this.authorizer.authorize(userId, organizationId, "pets:update");
+    await this.requireActivePet(userId, organizationId, petId, "pets:update");
     const found = await this.repo.reorderImages(organizationId, petId, imageIds, (current) => assertSameImages(current, imageIds));
     if (!found) throw petNotFound();
     return this.reload(organizationId, petId);
@@ -178,6 +233,12 @@ export class PetService {
   private async requirePet(userId: string, organizationId: string, petId: string, permission: OrganizationPermission): Promise<Pet> {
     await this.authorizer.authorize(userId, organizationId, permission);
     return this.reload(organizationId, petId);
+  }
+
+  private async requireActivePet(userId: string, organizationId: string, petId: string, permission: OrganizationPermission): Promise<Pet> {
+    const pet = await this.requirePet(userId, organizationId, petId, permission);
+    if (pet.archive) throw conflict("Esta mascota está archivada. Restáurala para poder cambiarla", "archived");
+    return pet;
   }
 
   private async reload(organizationId: string, petId: string): Promise<Pet> {
@@ -224,10 +285,11 @@ export class PetService {
   }
 
   /** Use the requested slug (conflict if taken) or derive a free one from the name, retrying on concurrent clashes. */
-  private async withSlug<T>(name: string, requested: string | undefined, save: (slug: string) => Promise<T>, ownSlug?: string): Promise<T> {
-    const base = slugify(name) || "mascota";
+  private async withSlug<T>(name: string, requested: string | undefined, save: (slug: string) => Promise<T>, petId?: string): Promise<T> {
+    const fromName = slugify(name);
+    const base = fromName && !isUuid(fromName) ? fromName : "mascota";
     for (let attempt = 0; attempt < 5; attempt++) {
-      const slug = requested ?? nextAvailableSlug(base, (await this.repo.slugsStartingWith(base)).filter((taken) => taken !== ownSlug));
+      const slug = requested ?? nextAvailableSlug(base, await this.repo.reservedSlugs(base, petId));
       try {
         return await save(slug);
       } catch (error) {

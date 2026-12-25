@@ -1,4 +1,5 @@
 import type { OrganizationKind, OrganizationPermission, PetGender, PetSize, PetSpecies, PetStatus } from "@wasiyuq/validation";
+import type { AdoptionActivity } from "../domain/status";
 import type { Pet, PetImage, PetProfile } from "../domain/pet";
 
 /** Raised by the repository when another pet took the slug concurrently. */
@@ -20,6 +21,8 @@ export interface CatalogFilters extends Page {
 export interface OrganizationPetFilters extends Page {
   species?: PetSpecies;
   status?: PetStatus;
+  /** true: only archived pets. Otherwise they are left out. */
+  archived?: boolean;
   search?: string;
   sort: "recent" | "oldest";
 }
@@ -39,6 +42,17 @@ export interface PublishedPet extends Pet {
   publisher: Publisher;
 }
 
+/** What anyone with the link may see of a pet whose publication is paused. */
+export interface ReservedPet {
+  slug: string;
+  name: string;
+  species: PetSpecies;
+  status: "withheld";
+  cover: PetImage | null;
+}
+
+export type PublicPet = PublishedPet & { status: Exclude<PetStatus, "withheld"> };
+
 export type PetChanges = Partial<PetProfile & { slug: string }>;
 
 /**
@@ -46,19 +60,28 @@ export type PetChanges = Partial<PetProfile & { slug: string }>;
  * a pet id from another organization behaves like a missing pet. Deleted pets are invisible everywhere.
  */
 export interface PetRepository {
-  /** Every slug starting with `base`, including deleted pets and other organizations. */
-  slugsStartingWith(base: string): Promise<string[]>;
+  /** Slugs starting with `base` that any pet has or had, except those of `exceptPetId`, which may take its own back. */
+  reservedSlugs(base: string, exceptPetId?: string): Promise<string[]>;
   create(input: PetProfile & { organizationId: string; slug: string; status: PetStatus }): Promise<Pet>;
   find(organizationId: string, petId: string): Promise<Pet | null>;
   list(organizationId: string, filters: OrganizationPetFilters): Promise<{ pets: Pet[]; total: number }>;
   countByStatus(organizationId: string): Promise<Record<PetStatus, number>>;
   update(organizationId: string, petId: string, changes: PetChanges): Promise<Pet | null>;
+  /** Internal health notes: the only two methods that touch them. */
+  findHealthNotes(organizationId: string, petId: string): Promise<{ notes: string | null } | null>;
+  updateHealthNotes(organizationId: string, petId: string, notes: string | null): Promise<boolean>;
+  /** Archived pets of the organization. */
+  countArchived(organizationId: string): Promise<number>;
   /** Compare-and-set: false when the pet is no longer in `from`. */
   changeStatus(organizationId: string, petId: string, from: PetStatus, to: PetStatus): Promise<boolean>;
-  softDelete(organizationId: string, petId: string): Promise<boolean>;
+  /** These three also compare-and-set, and record who did it in the same transaction. */
+  archive(organizationId: string, petId: string, actorId: string, from: PetStatus, to: PetStatus): Promise<boolean>;
+  restore(organizationId: string, petId: string, actorId: string): Promise<boolean>;
+  softDelete(organizationId: string, petId: string, actorId: string, from: PetStatus): Promise<boolean>;
 
   /** Appends the image. `guard` receives the current image count while the pet is locked and may throw. */
   addImage(organizationId: string, petId: string, image: Omit<PetImage, "id">, guard: (imageCount: number) => void): Promise<PetImage | null>;
+  findImage(organizationId: string, petId: string, imageId: string): Promise<PetImage | null>;
   /** Returns the storage key of the removed image. */
   removeImage(organizationId: string, petId: string, imageId: string): Promise<string | null>;
   /** `guard` receives the current image ids while the pet is locked and may throw. */
@@ -68,9 +91,28 @@ export interface PetRepository {
   searchCatalog(filters: CatalogFilters): Promise<{ pets: PublishedPet[]; total: number }>;
   /** Listed pets of each species that match every other filter. */
   countCatalogBySpecies(filters: Omit<CatalogFilters, "species">): Promise<Record<PetSpecies, number>>;
-  findPublished(slug: string): Promise<PublishedPet | null>;
+  /** By current slug, previous slug or id. */
+  findPublished(reference: string): Promise<PublishedPet | null>;
+  /** Photos follow the page they belong to: of a reserved pet, only the cover. */
   findPublishedImage(imageId: string): Promise<PetImage | null>;
 }
+
+/**
+ * What the pets module needs to know about adoptions, to be implemented by modules/adoptions.
+ *
+ * - `active`: at least one application or process of this pet is not closed.
+ * - `none`: the implementation looked, and there is none.
+ * - `unknown`: it could not look. Pets are not deleted.
+ *
+ * Opening a process must move the pet to `in_process` in the same transaction that creates it: deletion and archiving
+ * are conditional on the status they checked, which closes the gap between asking here and writing.
+ */
+export interface AdoptionProcesses {
+  activityOf(petId: string): Promise<AdoptionActivity>;
+}
+
+/** Until modules/adoptions exists nobody can answer, and saying "none" would be a guess: no pet can be deleted. */
+export const adoptionsUnavailable: AdoptionProcesses = { activityOf: () => Promise.resolve("unknown") };
 
 /** Object storage for image bytes. Keys are generated by the module, never by clients. */
 export interface PetImageStorage {

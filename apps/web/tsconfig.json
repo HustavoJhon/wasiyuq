@@ -10,6 +10,7 @@
   },
   "include": [
     "src",
+    "server",
     "vite.config.ts",
     "index.html",
     "tailwind.config.ts",

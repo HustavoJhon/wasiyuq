@@ -12,24 +12,38 @@ function describeError(error: unknown): { error: string; code?: string } {
   return { error: String(error) };
 }
 
+const running = new WeakMap<DatabaseHandle, Promise<DatabaseHealth>>();
+
 /**
  * Run a trivial query and report whether PostgreSQL is reachable. Never throws.
  * Also confirms the server reports the configured database name.
+ *
+ * Uses the handle's reserved connection, so the answer is about PostgreSQL and not about how busy the pool is.
+ * Simultaneous checks share one query: probing during an outage never piles up connections.
  */
-export async function checkDatabaseHealth(handle: DatabaseHandle, timeoutMs = 3000): Promise<DatabaseHealth> {
+export function checkDatabaseHealth(handle: DatabaseHandle, timeoutMs = 3000): Promise<DatabaseHealth> {
+  let check = running.get(handle);
+  if (!check) {
+    check = runCheck(handle, timeoutMs).finally(() => running.delete(handle));
+    running.set(handle, check);
+  }
+  return check;
+}
+
+async function runCheck(handle: DatabaseHandle, timeoutMs: number): Promise<DatabaseHealth> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   try {
-    const query = handle.sql<{ database: string }[]>`select current_database() as database`;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        query.cancel();
         reject(Object.assign(new Error(`database health check timed out after ${timeoutMs}ms`), { code: "TIMEOUT" }));
+        // The connection may be dead without the system knowing: the next check starts with a new one.
+        handle.resetProbe();
       }, timeoutMs);
     });
-    const rows = await Promise.race([query, timeout]);
+    const rows = await Promise.race([handle.probe<{ database: string }[]>`select current_database() as database`, timeout]);
     const database = rows[0]?.database ?? "";
     if (database !== handle.config.database) {
       return {

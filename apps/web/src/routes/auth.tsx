@@ -9,7 +9,7 @@ import { Button } from "../components/ui/button";
 import { providersQuery, queryKeys } from "../lib/api";
 import { authClient, authErrorMessage, safeRedirect } from "../lib/auth-client";
 
-const formValue = (form: HTMLFormElement, name: string) => String(new FormData(form).get(name) ?? "");
+const formValue = (form: HTMLFormElement, name: string) => (new FormData(form).get(name) as string | null) ?? "";
 
 function GoogleButton({ redirect }: { redirect: string }) {
   const { data } = useQuery(providersQuery);
@@ -32,7 +32,7 @@ function GoogleButton({ redirect }: { redirect: string }) {
 }
 
 export function LoginPage() {
-  const search = useSearch({ strict: false }) as { redirect?: string; reset?: string; error?: string };
+  const search = useSearch({ strict: false });
   const redirect = safeRedirect(search.redirect);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -92,7 +92,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
-  const search = useSearch({ strict: false }) as { redirect?: string };
+  const search = useSearch({ strict: false });
   const redirect = safeRedirect(search.redirect);
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -226,7 +226,7 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
-  const search = useSearch({ strict: false }) as { token?: string; error?: string };
+  const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(search.error ? "El enlace no es válido o ha caducado" : null);

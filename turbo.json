@@ -15,6 +15,11 @@
       "persistent": true
     },
     "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ],
       "dependsOn": [
         "^lint"
       ]

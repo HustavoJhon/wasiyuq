@@ -6,6 +6,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { api, errorMessage, fieldErrors, meQuery, queryKeys } from "../lib/api";
+import { formText } from "../lib/utils";
 
 const dateTime = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short" });
 
@@ -27,7 +28,7 @@ function ProfileForm() {
     event.preventDefault();
     setSaved(false);
     const data = new FormData(event.currentTarget);
-    const text = (key: string) => String(data.get(key) ?? "").trim();
+    const text = (key: string) => formText(data, key);
     update.mutate({ name: text("name"), dni: text("dni") || null, whatsapp: text("whatsapp") || null });
   };
 

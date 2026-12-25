@@ -93,7 +93,7 @@ describe("email dispatcher", () => {
     const serialized = JSON.stringify(logs.entries);
     expect(logs.entries.map((e) => e.message)).toEqual(["email delivery failed; retrying", "email sent"]);
     for (const secret of ["persona@", "SECRET-TOKEN", "Restablece", "reset-password"]) expect(serialized).not.toContain(secret);
-    expect(logs.entries[0]!.meta).toMatchObject({ kind: "password_reset", code: "EENVELOPE", responseCode: 451 });
+    expect(logs.entries[0].meta).toMatchObject({ kind: "password_reset", code: "EENVELOPE", responseCode: 451 });
   });
 
   test("drain waits for in-flight deliveries and reports leftovers at the deadline", async () => {
@@ -160,7 +160,7 @@ describe.skipIf(!mailpitUp)("SMTP sender (Mailpit)", () => {
       messages: { ID: string; Subject: string; From: { Address: string; Name: string } }[];
     };
     expect(search.messages).toHaveLength(1);
-    const found = search.messages[0]!;
+    const found = search.messages[0];
     expect(found.From).toEqual({ Name: "WASIYUQ", Address: "no-reply@wasiyuq.test" });
     const full = (await (await fetch(`${MAILPIT_API}/api/v1/message/${found.ID}`)).json()) as { HTML: string; Text: string };
     expect(full.HTML).toContain("&lt;b&gt;Ana&lt;/b&gt;");

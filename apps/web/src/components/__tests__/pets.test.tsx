@@ -64,7 +64,7 @@ describe("PetForm", () => {
     await user.click(screen.getByRole("radio", { name: "Mediano" }));
     await user.type(screen.getByLabelText("Años"), "2");
     await user.click(screen.getByRole("button", { name: "Enviar" }));
-    expect(onSubmit.mock.calls[0]![0]).toEqual({
+    expect(onSubmit.mock.calls[0][0]).toEqual({
       name: "Kusi",
       species: "dog",
       size: "medium",
@@ -72,7 +72,7 @@ describe("PetForm", () => {
       breed: null,
       color: null,
       description: null,
-      medicalNotes: null,
+      healthSummary: null,
       ageYears: 2,
       ageMonths: null,
     });
@@ -120,7 +120,7 @@ describe("PhotoManager", () => {
     const onAdd = mock((_: File[]) => {});
     render(<PhotoManager photos={photos} onAdd={onAdd} onRemove={() => {}} onMakeCover={() => {}} />);
     fireEvent.change(screen.getByLabelText("Añadir fotos"), { target: { files: [file("a.txt", "text/plain"), file("b.png"), file("c.png")] } });
-    expect(onAdd.mock.calls[0]![0].map((f) => f.name)).toEqual(["b.png"]);
+    expect(onAdd.mock.calls[0][0].map((f) => f.name)).toEqual(["b.png"]);
   });
 
   test("marks the cover and offers actions for each photo; a full gallery hides the picker", async () => {

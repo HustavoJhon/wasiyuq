@@ -117,8 +117,8 @@ export class DrizzleOrganizationRepository implements OrganizationRepository {
             personalOwnerId: input.kind === "personal" ? input.ownerUserId : null,
           })
           .returning();
-        await tx.insert(organizationMemberships).values({ organizationId: row!.id, userId: input.ownerUserId, role: "owner" });
-        return toOrganization(row!);
+        await tx.insert(organizationMemberships).values({ organizationId: row.id, userId: input.ownerUserId, role: "owner" });
+        return toOrganization(row);
       });
     } catch (error) {
       if (isSlugViolation(error)) throw new SlugTakenError();
@@ -129,7 +129,7 @@ export class DrizzleOrganizationRepository implements OrganizationRepository {
   async update(id: string, changes: OrganizationProfileChanges) {
     try {
       const [row] = await this.db.update(organizations).set(changes).where(and(eq(organizations.id, id), active)).returning();
-      return toOrganization(row!);
+      return toOrganization(row);
     } catch (error) {
       if (isSlugViolation(error)) throw new SlugTakenError();
       throw error;
@@ -303,7 +303,7 @@ export class DrizzleOrganizationRepository implements OrganizationRepository {
           expiresAt: input.expiresAt,
         })
         .returning();
-      return { ok: true, invitation: toInvitation(row!) } as const;
+      return { ok: true, invitation: toInvitation(row) } as const;
     });
   }
 

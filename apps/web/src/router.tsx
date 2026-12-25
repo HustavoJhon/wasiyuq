@@ -1,6 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
-import { AppShell } from "./components/app-shell";
 import { PageMessage } from "./components/page-message";
 import { PublicLayout } from "./components/public-layout";
 import { Button } from "./components/ui/button";
@@ -106,7 +105,7 @@ const appRoute = createRoute({
   path: "/app",
   validateSearch: (s: Record<string, unknown>): { verified?: string } => ({ verified: str(s.verified) }),
   beforeLoad: ({ context, location }) => requireSession(context, location.href),
-  component: AppShell,
+  component: lazyRouteComponent(() => import("./components/app-shell"), "AppShell"),
 });
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: lazyRouteComponent(() => import("./routes/home"), "HomePage") });
 const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "/profile", component: lazyRouteComponent(() => import("./routes/profile"), "ProfilePage") });

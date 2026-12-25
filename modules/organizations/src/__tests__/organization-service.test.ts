@@ -69,8 +69,8 @@ describe.skipIf(!testDb)("OrganizationService (PostgreSQL)", () => {
   const newActor = async (name = "Usuario"): Promise<Actor> => {
     const email = `org-${run}-${++seq}@example.test`;
     const [row] = await handle.db.insert(users).values({ name, email, emailVerified: true }).returning();
-    await service.ensurePersonalOrganization({ id: row!.id, name });
-    return { userId: row!.id, email, name };
+    await service.ensurePersonalOrganization({ id: row.id, name });
+    return { userId: row.id, email, name };
   };
 
   /** Owner + organization + a member with the given role (via the real invitation flow). */
@@ -151,7 +151,7 @@ describe.skipIf(!testDb)("OrganizationService (PostgreSQL)", () => {
   test("no privilege escalation: managers cannot invite or promote to admin, nobody can assign owner", async () => {
     const { owner, org, member } = await orgWith("organization_manager");
     expect(await failure(service.invite(member!, org.id, `esc-${run}@example.test`, "admin"))).toBe("FORBIDDEN:role_escalation");
-    const target = (await orgWithMember(owner, org.id, "viewer"))!;
+    const target = (await orgWithMember(owner, org.id, "viewer"));
     expect(await failure(service.changeMemberRole(member!, org.id, target.userId, "admin"))).toBe("FORBIDDEN:role_escalation");
     expect(await failure(service.changeMemberRole(owner, org.id, target.userId, "owner"))).toBe("VALIDATION_FAILED:owner_not_assignable");
     await service.changeMemberRole(member!, org.id, target.userId, "pet_manager");
@@ -193,8 +193,8 @@ describe.skipIf(!testDb)("OrganizationService (PostgreSQL)", () => {
 
     const token = notifier.tokenFor(invitee.email);
     const [stored] = await handle.db.select().from(organizationInvitations).where(eq(organizationInvitations.id, invitation.id));
-    expect(stored!.tokenHash).not.toBe(token);
-    expect(stored!.tokenHash).toHaveLength(64);
+    expect(stored.tokenHash).not.toBe(token);
+    expect(stored.tokenHash).toHaveLength(64);
 
     expect(await failure(service.invite(owner, org.id, invitee.email, "viewer"))).toBe("CONFLICT:already_invited");
     expect((await service.previewInvitation(other, token)).emailMatches).toBe(false);
@@ -262,7 +262,7 @@ describe.skipIf(!testDb)("OrganizationService (PostgreSQL)", () => {
 
   test("personal organizations cannot receive members or be deleted", async () => {
     const actor = await newActor();
-    const personal = (await service.listMemberships(actor.userId)).memberships[0]!;
+    const personal = (await service.listMemberships(actor.userId)).memberships[0];
     expect(await failure(service.invite(actor, personal.organizationId, "x@example.test", "viewer"))).toBe(
       "FORBIDDEN:personal_organization:invite",
     );
@@ -279,7 +279,7 @@ describe.skipIf(!testDb)("OrganizationService (PostgreSQL)", () => {
     expect(await failure(service.getOrganization(owner, org.id))).toBe("NOT_FOUND:");
     expect((await service.listMemberships(owner.userId)).memberships.some((m) => m.organizationId === org.id)).toBe(false);
     const [inv] = await handle.db.select().from(organizationInvitations).where(eq(organizationInvitations.id, pending.id));
-    expect(inv!.cancelledAt).not.toBeNull();
+    expect(inv.cancelledAt).not.toBeNull();
     // The slug stays reserved after archiving.
     const again = await service.createOrganization(owner, org.name);
     expect(again.slug).not.toBe(org.slug);

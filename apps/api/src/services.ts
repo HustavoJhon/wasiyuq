@@ -11,7 +11,7 @@ import {
   type EmailSender,
 } from "@wasiyuq/module-identity";
 import { DrizzleOrganizationRepository, OrganizationService } from "@wasiyuq/module-organizations";
-import { BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
+import { adoptionsUnavailable, BunImageResizer, DrizzlePetRepository, LocalImageStorage, PetService } from "@wasiyuq/module-pets";
 import { organizationRoleLabels } from "@wasiyuq/validation";
 import type { ApiServices } from "./http/context";
 import { safeErrorMeta } from "./http/errors";
@@ -38,11 +38,12 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
   });
 
   const organizations = new OrganizationService(new DrizzleOrganizationRepository(database.db), {
-    async sendInvitation({ email: to, organizationName, role, token }) {
+    sendInvitation({ email: to, organizationName, role, token }) {
       const url = `${config.webAppUrl}/invitations/${encodeURIComponent(token)}`;
       // Background delivery: the invitation exists either way; failures are logged (without the link) and the
       // inviter can cancel and re-invite.
       email.dispatch(emailTemplates.invitation(to, organizationName, organizationRoleLabels[role].label, url));
+      return Promise.resolve();
     },
   });
 
@@ -59,6 +60,7 @@ export function createServices(database: DatabaseHandle, config: AuthConfig, ove
     new LocalImageStorage(overrides.mediaRoot ?? loadMediaRoot(process.env)),
     new BunImageResizer(),
     organizations,
+    adoptionsUnavailable,
     (message, error) => log("warn", message, safeErrorMeta(error)),
   );
 

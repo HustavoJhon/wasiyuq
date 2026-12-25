@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../co
 import { Select, Textarea } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { api, errorMessage, fieldErrors, meQuery, queryKeys, rolesQuery } from "../lib/api";
+import { formText } from "../lib/utils";
 
 const date = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium" });
 
@@ -41,7 +42,7 @@ function ProfileSection({ orgId, can }: { orgId: string; can: (p: OrganizationPe
     event.preventDefault();
     setSaved(false);
     const form = new FormData(event.currentTarget);
-    const v = (k: string) => String(form.get(k) ?? "").trim();
+    const v = (k: string) => formText(form, k);
     update.mutate({ name: v("name"), bio: v("bio"), website: v("website") || null, phone: v("phone"), address: v("address"), city: v("city"), region: v("region") });
   };
 
@@ -212,7 +213,7 @@ function InvitationsSection({ orgId, myRole, can }: { orgId: string; myRole: Org
     const form = event.currentTarget;
     const data = new FormData(form);
     invite.mutate(
-      { email: String(data.get("email") ?? ""), role },
+      { email: formText(data, "email"), role },
       {
         onSuccess: () => {
           form.reset();
@@ -315,7 +316,7 @@ function DangerZone({ orgId, name }: { orgId: string; name: string }) {
 }
 
 export function OrganizationSettingsPage() {
-  const { orgId } = useParams({ strict: false }) as { orgId: string };
+  const { orgId } = useParams({ from: "/app/organizations/$orgId" });
   const { data, error, isPending } = useQuery({ queryKey: queryKeys.organization(orgId), queryFn: () => api.organization(orgId), retry: false });
   if (isPending) return <p className="text-sm text-muted-foreground">Cargando…</p>;
   if (error || !data)

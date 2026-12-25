@@ -7,12 +7,13 @@ import {
 
 /**
  * Central role → permission policy. Mirrors legacy `App\Enums\TeamRole::permissions()` exactly
- * (verified in git history, commit 8b77756^). Any change here is a business decision: document it.
+ * (verified in git history, commit 8b77756^), plus the `*-health-notes` permissions of PET_POLICY_DECISIONS 2C.
+ * Any change here is a business decision: document it.
  */
 const P = (...permissions: OrganizationPermission[]) => Object.freeze(permissions);
 
 const memberAdmin = P("member:add", "member:update", "member:remove", "invitation:create", "invitation:cancel");
-const petsCrud = P("pets:view", "pets:create", "pets:update", "pets:delete");
+const petsManage = P("pets:view", "pets:create", "pets:update", "pets:delete", "pets:view-health-notes", "pets:update-health-notes");
 const adoptionsManage = P("adoptions:view", "adoptions:update-status", "adoptions:generate-docs");
 const followUpsManage = P("follow-ups:view", "follow-ups:create", "follow-ups:update");
 const contentCrud = P(
@@ -36,17 +37,17 @@ export const rolePermissions: Readonly<Record<OrganizationRole, readonly Organiz
     "team:update",
     "team:delete",
     ...memberAdmin,
-    ...petsCrud,
+    ...petsManage,
     ...adoptionsManage,
     ...followUpsManage,
     ...contentCrud,
     "reports:view",
     "data:export",
   ),
-  organization_manager: P("team:update", ...memberAdmin, ...petsCrud, ...adoptionsManage, ...followUpsManage, "reports:view"),
-  pet_manager: P(...petsCrud, "adoptions:view"),
+  organization_manager: P("team:update", ...memberAdmin, ...petsManage, ...adoptionsManage, ...followUpsManage, "reports:view"),
+  pet_manager: P(...petsManage, "adoptions:view"),
   blog_editor: P(...contentCrud),
-  adoptions_coordinator: P("pets:view", ...adoptionsManage, ...followUpsManage, "reports:view"),
+  adoptions_coordinator: P("pets:view", "pets:view-health-notes", ...adoptionsManage, ...followUpsManage, "reports:view"),
   member: P("pets:view", "adoptions:view", "blog:view", "events:view"),
   viewer: P("pets:view", "adoptions:view", "blog:view", "events:view", "announcements:view", "follow-ups:view"),
 });

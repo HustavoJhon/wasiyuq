@@ -18,7 +18,7 @@ import { Label } from "../ui/label";
 export type PetFormValues = Omit<CreatePetRequest, "status" | "slug">;
 
 const fields = createPetRequestSchema.omit({ status: true, slug: true });
-const optional = (value: FormDataEntryValue | null) => String(value ?? "").trim() || null;
+const optional = (value: FormDataEntryValue | null) => (typeof value === "string" ? value.trim() : "") || null;
 const wholeNumber = (value: FormDataEntryValue | null) => (optional(value) === null ? null : Number(value));
 
 export function readPetForm(form: HTMLFormElement) {
@@ -33,7 +33,7 @@ export function readPetForm(form: HTMLFormElement) {
     size: data.get("size") ?? undefined,
     color: optional(data.get("color")),
     description: optional(data.get("description")),
-    medicalNotes: optional(data.get("medicalNotes")),
+    healthSummary: optional(data.get("healthSummary")),
   });
 }
 
@@ -80,7 +80,7 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, onEdit, onInvali
     };
     setInvalid(found);
     onInvalid?.(Object.keys(found).length);
-    const first = form.elements.namedItem(Object.keys(found)[0]!);
+    const first = form.elements.namedItem(Object.keys(found)[0]);
     (first instanceof RadioNodeList ? (first[0] as HTMLElement) : (first as HTMLElement | null))?.focus();
   };
 
@@ -116,7 +116,7 @@ export function PetForm({ id, pet, serverErrors = {}, onSubmit, onEdit, onInvali
 
       <Group title="Su historia" note="Opcional">
         <TextField label="Descripción" name="description" rows={6} defaultValue={pet?.description} hint="Su carácter, cómo llegó y qué hogar necesita." error={errors.description} />
-        <TextField label="Información sanitaria" name="medicalNotes" rows={4} defaultValue={pet?.medicalNotes} hint="Vacunas, esterilización, tratamientos. Se muestra en la ficha pública." error={errors.medicalNotes} />
+        <TextField label="Resumen de salud" name="healthSummary" rows={4} defaultValue={pet?.healthSummary} hint="Público: vacunas, esterilización, cuidados que debe conocer quien adopte." error={errors.healthSummary} />
       </Group>
       {children}
     </form>
@@ -132,12 +132,12 @@ export const Group = ({ title, note, children }: { title: string; note?: string;
   </section>
 );
 
-function TextField({ label, name, rows, defaultValue, hint, error }: { label: string; name: string; rows: number; defaultValue?: string | null; hint: string; error?: string }) {
+export function TextField({ label, name, rows, defaultValue, hint, error, readOnly }: { label: string; name: string; rows: number; defaultValue?: string | null; hint: string; error?: string; readOnly?: boolean }) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Textarea id={id} name={name} rows={rows} maxLength={5000} defaultValue={defaultValue ?? ""} aria-invalid={Boolean(error)} aria-describedby={`${id}-help`} />
+      <Textarea id={id} name={name} rows={rows} maxLength={5000} readOnly={readOnly} defaultValue={defaultValue ?? ""} aria-invalid={Boolean(error)} aria-describedby={`${id}-help`} />
       <p id={`${id}-help`} className={error ? "text-xs font-medium text-destructive" : "text-xs text-muted-foreground"}>
         {error ?? hint}
       </p>

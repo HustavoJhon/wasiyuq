@@ -14,7 +14,9 @@ interface SearchFieldProps {
 export function SearchField({ label, placeholder, value = "", onChange, className }: SearchFieldProps) {
   const [draft, setDraft] = useState(value);
   const latest = useRef(onChange);
-  latest.current = onChange;
+  useEffect(() => {
+    latest.current = onChange;
+  });
   /** Last value reported or received, to tell external changes (back button, "clear filters") from our own. */
   const known = useRef(value);
 

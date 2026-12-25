@@ -1,11 +1,12 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
+import type { AppEnv } from "./context";
 import { HttpError } from "./errors";
 
 /**
  * Fixed-window, in-process rate limiter for /api/v1. Authentication endpoints are limited by Better Auth
  * (database-backed, shared across instances); this limiter only adds a per-process guard on business endpoints.
  */
-export function rateLimit(options: { windowMs: number; max: number; key: (c: Parameters<MiddlewareHandler>[0]) => string | null }): MiddlewareHandler {
+export function rateLimit(options: { windowMs: number; max: number; key: (c: Context<AppEnv>) => string | null }): MiddlewareHandler<AppEnv> {
   const hits = new Map<string, { count: number; resetAt: number }>();
   return async (c, next) => {
     const key = options.key(c);

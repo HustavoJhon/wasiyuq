@@ -7,7 +7,7 @@
     "dev": "bun --env-file=../../.env run --hot src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "bun --env-file=../../.env run dist/index.js",
-    "lint": "echo 'lint:api ok'",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun --env-file=../../.env test ./src --pass-with-no-tests",
     "format": "echo 'format:api ok'",

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { PageMessage } from "../components/page-message";
 import { Pagination } from "../components/pagination";
 import { PetPhoto } from "../components/pets/pet-photo";
-import { PetStatusLabel } from "../components/pets/pet-status";
+import { PetStateLabel } from "../components/pets/pet-status";
 import { FilterPill, ScrollRow } from "../components/scroll-row";
 import { SearchField } from "../components/search-field";
 import { Button } from "../components/ui/button";
@@ -43,10 +43,11 @@ export function OrganizationPetsPage() {
   const { data: detail } = useQuery({ queryKey: queryKeys.organization(orgId), queryFn: () => api.organization(orgId) });
   const { data, error, isPending, isPlaceholderData } = useQuery(organizationPetsQuery(orgId, search));
   const publication = usePublication(orgId);
-  const can = (permission: "pets:create" | "pets:update") => detail?.permissions.includes(permission) ?? false;
+  const can = (permission: "pets:create" | "pets:update" | "pets:view-health-notes") => detail?.permissions.includes(permission) ?? false;
 
   const filter = (changes: Partial<ManagementSearch>) => void navigate({ search: (prev) => ({ ...prev, page: undefined, ...changes }), replace: true });
   const counts = data?.statusCounts;
+  const archivedCount = data?.archivedCount ?? 0;
   const total = counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : undefined;
 
   if (error && !data) {
@@ -82,7 +83,7 @@ export function OrganizationPetsPage() {
         )}
       </header>
 
-      {total === 0 && !isPlaceholderData ? (
+      {total === 0 && archivedCount === 0 && !isPlaceholderData ? (
         <PageMessage
           title="Aún no hay mascotas"
           text={can("pets:create") ? "Registra la primera con sus fotos y aparecerá en el catálogo público." : "Cuando el equipo registre mascotas, las verás aquí."}
@@ -90,12 +91,17 @@ export function OrganizationPetsPage() {
       ) : (
         <>
           <div className="mt-8 flex flex-col-reverse gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <ScrollRow role="group" aria-label="Estado" active={search.status} className="md:mx-0 md:px-0">
+            <ScrollRow role="group" aria-label="Estado" active={search.archived ? "archived" : search.status} className="md:mx-0 md:px-0">
               {[undefined, ...petStatuses].map((status) => (
-                <FilterPill key={status ?? "all"} selected={search.status === status} amount={status ? counts?.[status] : total} onClick={() => filter({ status })}>
+                <FilterPill key={status ?? "all"} selected={!search.archived && search.status === status} amount={status ? counts?.[status] : total} onClick={() => filter({ status, archived: undefined })}>
                   {status ? petStatusLabels[status] : "Todas"}
                 </FilterPill>
               ))}
+              {(archivedCount > 0 || search.archived) && (
+                <FilterPill selected={search.archived === true} amount={archivedCount} onClick={() => filter({ status: undefined, archived: true })}>
+                  Archivadas
+                </FilterPill>
+              )}
             </ScrollRow>
             <SearchField label="Buscar mascota" placeholder="Nombre o raza" value={search.search} onChange={(value) => filter({ search: value })} className="w-full xl:w-64" />
           </div>
@@ -117,6 +123,7 @@ export function OrganizationPetsPage() {
                 pet={pet}
                 orgId={orgId}
                 editable={can("pets:update")}
+                managed={can("pets:update") || can("pets:view-health-notes")}
                 pending={publication.isPending && publication.variables.pet.id === pet.id}
                 onPublish={(status) => publication.mutate({ pet, status })}
               />
@@ -124,8 +131,8 @@ export function OrganizationPetsPage() {
           </ul>
           {data?.pets.length === 0 && (
             <PageMessage
-              title="Sin coincidencias"
-              text="Ninguna mascota coincide con estos filtros."
+              title={search.archived && !search.search ? "No hay mascotas archivadas" : Object.values(search).some(Boolean) ? "Sin coincidencias" : "No hay mascotas activas"}
+              text={search.archived && !search.search ? "Las que archives aparecerán aquí y podrás restaurarlas." : Object.values(search).some(Boolean) ? "Ninguna mascota coincide con estos filtros." : "Todas están archivadas."}
               action={
                 <Button variant="secondary" onClick={() => void navigate({ search: {}, replace: true })}>
                   Quitar filtros
@@ -148,12 +155,14 @@ interface PetRowProps {
   pet: Pet;
   orgId: string;
   editable: boolean;
+  /** Has something to do or read in the management page; otherwise the row opens the public one. */
+  managed: boolean;
   pending: boolean;
   onPublish: (status: "available" | "withheld") => void;
 }
 
-function PetRow({ pet, orgId, editable, pending, onPublish }: PetRowProps) {
-  const next = pet.status === "available" ? "withheld" : pet.status === "withheld" ? "available" : null;
+function PetRow({ pet, orgId, editable, managed, pending, onPublish }: PetRowProps) {
+  const next = pet.archive ? null : pet.status === "available" ? "withheld" : pet.status === "withheld" ? "available" : null;
   const name = (
     <>
       {/* The whole row is the link; other controls sit above it. */}
@@ -169,7 +178,7 @@ function PetRow({ pet, orgId, editable, pending, onPublish }: PetRowProps) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate">
-          {editable ? (
+          {managed || pet.archive ? (
             <Link to="/app/organizations/$orgId/pets/$petId" params={{ orgId, petId: pet.id }} className={linkClass}>
               {name}
             </Link>
@@ -180,9 +189,9 @@ function PetRow({ pet, orgId, editable, pending, onPublish }: PetRowProps) {
           )}
         </div>
         <p className="mt-0.5 truncate text-sm text-muted-foreground">{summarize(pet)}</p>
-        <PetStatusLabel status={pet.status} className="mt-1 sm:hidden" />
+        <PetStateLabel pet={pet} className="mt-1 sm:hidden" />
       </div>
-      <PetStatusLabel status={pet.status} className="hidden w-28 sm:inline-flex" />
+      <PetStateLabel pet={pet} className="hidden w-28 sm:inline-flex" />
       {editable && (
         <div className="relative hidden w-28 justify-end sm:flex">
           {next && (

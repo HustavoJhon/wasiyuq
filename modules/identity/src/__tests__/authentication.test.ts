@@ -81,9 +81,9 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
   test("passwords are stored hashed and never echoed", async () => {
     const { email, password } = await signUp();
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    const rows = await handle.sql<{ password: string }[]>`select password from accounts where user_id = ${user!.id}`;
-    expect(rows[0]!.password).not.toContain(password);
-    expect(rows[0]!.password.length).toBeGreaterThan(40);
+    const rows = await handle.sql<{ password: string }[]>`select password from accounts where user_id = ${user.id}`;
+    expect(rows[0].password).not.toContain(password);
+    expect(rows[0].password.length).toBeGreaterThan(40);
   });
 
   test("sign-up with an existing email is indistinguishable from a new sign-up (no enumeration)", async () => {
@@ -138,7 +138,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
     const res = await call(`${url.pathname.replace("/api/auth", "")}${url.search}`);
     expect([200, 302]).toContain(res.status);
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    expect(user!.emailVerified).toBe(true);
+    expect(user.emailVerified).toBe(true);
 
     // Reusing the link does not sign anyone in again.
     const reuse = await call(`${url.pathname.replace("/api/auth", "")}${url.search}`);
@@ -152,7 +152,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
     const res = await call(`${link.pathname.replace("/api/auth", "")}${link.search}`);
     expect(res.headers.getSetCookie().join("")).not.toContain("session_token=");
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    expect(user!.emailVerified).toBe(false);
+    expect(user.emailVerified).toBe(false);
   });
 
   test("invalid credentials return a generic 401 for unknown email and wrong password alike", async () => {
@@ -186,7 +186,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
   test("expired sessions are rejected", async () => {
     const { cookie, email } = await signUp();
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    await handle.db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.userId, user!.id));
+    await handle.db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.userId, user.id));
     expect(await auth.getSession(new Headers({ cookie }))).toBeNull();
   });
 
@@ -214,7 +214,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
     const token = new URL(mailer.last(email, "password_reset")!.text.match(/https?:\/\/\S+/)![0]).pathname.split("/").pop()!;
     // Identifiers are stored hashed, so expire every pending reset token of this test run's user via its value row.
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    await handle.sql`update verifications set expires_at = now() - interval '1 minute' where value = ${user!.id}`;
+    await handle.sql`update verifications set expires_at = now() - interval '1 minute' where value = ${user.id}`;
     const reset = await call("/reset-password", { body: { token, newPassword: "brand-new-password-9" } });
     expect(reset.status).toBe(400);
   });
@@ -261,7 +261,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
     await handle.db.update(users).set({ status: "suspended" }).where(eq(users.email, email));
     expect(await auth.getSession(new Headers({ cookie }))).toBeNull();
     const [user] = await handle.db.select().from(users).where(eq(users.email, email));
-    expect(await handle.db.select().from(sessions).where(eq(sessions.userId, user!.id))).toHaveLength(0);
+    expect(await handle.db.select().from(sessions).where(eq(sessions.userId, user.id))).toHaveLength(0);
   });
 
   test("suspended accounts cannot sign in", async () => {
@@ -288,7 +288,7 @@ describe.skipIf(!testDb)("authentication (Better Auth adapter)", () => {
     const { email, password } = await signUp();
     const signIn = await call("/sign-in/email", { body: { email, password } });
     const cookie = cookieOf(signIn);
-    const rawToken = decodeURIComponent(cookie.split("=")[1]!).split(".")[0]!;
+    const rawToken = decodeURIComponent(cookie.split("=")[1]).split(".")[0];
     expect(await signIn.text()).not.toContain(rawToken);
     const session = await call("/get-session", { cookie });
     const text = await session.text();
