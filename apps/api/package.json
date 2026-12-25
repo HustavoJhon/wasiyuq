@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@wasiyuq/db": "workspace:*",
+    "@wasiyuq/module-adoptions": "workspace:*",
     "@wasiyuq/module-identity": "workspace:*",
     "@wasiyuq/module-organizations": "workspace:*",
     "@wasiyuq/module-pets": "workspace:*",
